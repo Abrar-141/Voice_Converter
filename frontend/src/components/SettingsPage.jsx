@@ -80,7 +80,7 @@ function Sel({ value, onChange, options }) {
 /* ── LOGIC — APPEND MARKER ── */
 
 /* ── Settings & Preferences — enterprise control center ── */
-export default function SettingsPage({ onBack }) {
+export default function SettingsPage({ onBack, onLogout }) {
   const [prefs, setPrefs] = useState(loadPrefs)
   const set = (k, v) => setPrefs((p) => ({ ...p, [k]: v }))
 
@@ -91,7 +91,20 @@ export default function SettingsPage({ onBack }) {
       ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
       : prefs.theme
     document.documentElement.setAttribute('data-mode', mode)
+    window.dispatchEvent(new CustomEvent('vc-theme-change', { detail: { mode } }))
   }, [prefs])
+
+  /* keep the selector in sync when the navbar toggle changes the theme */
+  useEffect(() => {
+    const sync = () => {
+      try {
+        const stored = (JSON.parse(localStorage.getItem('vc_prefs')) || {}).theme
+        if (stored) setPrefs((p) => (p.theme === stored ? p : { ...p, theme: stored }))
+      } catch { /* noop */ }
+    }
+    window.addEventListener('vc-theme-change', sync)
+    return () => window.removeEventListener('vc-theme-change', sync)
+  }, [])
 
   /* profile */
   const [avatar, setAvatar] = useState(null)
@@ -510,7 +523,9 @@ export default function SettingsPage({ onBack }) {
                     localStorage.removeItem('vc_token')
                     localStorage.removeItem('vc_user')
                     localStorage.removeItem('vc_prefs')
-                    onBack()
+                    localStorage.removeItem('vc_page')
+                    if (onLogout) onLogout()
+                    else onBack()
                   }}
                 >
                   <Trash2 size={13} /> {delArmed ? 'Confirm — Delete Everything?' : 'Delete Account Permanently'}

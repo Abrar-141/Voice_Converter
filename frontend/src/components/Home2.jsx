@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { LogOut, Moon, Sun, Settings, ChevronDown } from 'lucide-react'
+import { Languages } from 'lucide-react'
 import logo from '../services/pictures/Logo_App.png.jpg'
 import home01 from '../services/pictures/home01.png.jpg'
 import home02 from '../services/pictures/home02.png.jpg'
@@ -14,17 +14,45 @@ const DEFAULT_SLIDES = [
   { src: logo, alt: 'Voice Converter — app' },
 ]
 
-/* Post-login home / dashboard page */
-export default function Home2({ onLogout, user, onOpenCall, onOpenMeeting, onOpenChat, onOpenStudio, onOpenSettings }) {
-  const [mode, setMode] = useState('dark')
-  const [menuOpen, setMenuOpen] = useState(false)
+const API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
+
+/* "#rrggbb" → soft rgba() used for the badge background */
+const hexToSoft = (hex, alpha = 0.16) => {
+  const raw = String(hex || '').replace('#', '')
+  const full = raw.length === 3 ? raw.split('').map((c) => c + c).join('') : raw
+  if (!/^[0-9a-f]{6}$/i.test(full)) return `rgba(59,130,246,${alpha})`
+  const num = parseInt(full, 16)
+  return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`
+}
+
+/* fallback languages — used until the admin saves languages in the database */
+const LANGS = [
+  { name: 'English',    native: 'English',   glyph: 'A',  color: '#3b82f6', soft: 'rgba(59,130,246,0.16)' },
+  { name: 'Hindi',      native: 'हिन्दी',      glyph: 'अ',  color: '#f97316', soft: 'rgba(249,115,22,0.16)' },
+  { name: 'Urdu',       native: 'اردو',       glyph: 'ا',  color: '#10b981', soft: 'rgba(16,185,129,0.16)' },
+  { name: 'Spanish',    native: 'Español',   glyph: 'E',  color: '#f59e0b', soft: 'rgba(245,158,11,0.16)' },
+  { name: 'French',     native: 'Français',  glyph: 'F',  color: '#8b5cf6', soft: 'rgba(139,92,246,0.16)' },
+  { name: 'Arabic',     native: 'العربية',    glyph: 'ع',  color: '#22c55e', soft: 'rgba(34,197,94,0.16)' },
+  { name: 'Japanese',   native: '日本語',      glyph: '日', color: '#ec4899', soft: 'rgba(236,72,153,0.16)' },
+  { name: 'German',     native: 'Deutsch',   glyph: 'D',  color: '#14b8a6', soft: 'rgba(20,184,166,0.16)' },
+  { name: 'Chinese',    native: '中文',        glyph: '中', color: '#ef4444', soft: 'rgba(239,68,68,0.16)' },
+  { name: 'Portuguese', native: 'Português', glyph: 'P',  color: '#84cc16', soft: 'rgba(132,204,22,0.16)' },
+  { name: 'Russian',    native: 'Русский',   glyph: 'Р',  color: '#06b6d4', soft: 'rgba(6,182,212,0.16)' },
+  { name: 'Turkish',    native: 'Türkçe',    glyph: 'T',  color: '#a855f7', soft: 'rgba(168,85,247,0.16)' },
+  { name: 'Korean',     native: '한국어',      glyph: '한', color: '#6366f1', soft: 'rgba(99,102,241,0.16)' },
+  { name: 'Italian',    native: 'Italiano',  glyph: 'I',  color: '#eab308', soft: 'rgba(234,179,8,0.16)' },
+]
+
+
+/* Post-login home / dashboard page (navbar is provided by AppNav in LogoApp) */
+export default function Home2({ onOpenCall, onOpenMeeting, onOpenChat, onOpenStudio }) {
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const [slides, setSlides] = useState(DEFAULT_SLIDES)
+  const [langs, setLangs] = useState(LANGS)
 
   /* load slideshow pictures from the database (uploaded via the admin panel) */
   useEffect(() => {
-    const API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
     fetch(`${API}/api/homepictures`)
       .then((r) => r.json())
       .then((data) => {
@@ -36,100 +64,30 @@ export default function Home2({ onLogout, user, onOpenCall, onOpenMeeting, onOpe
       .catch(() => {}) /* keep local fallback if backend is down */
   }, [])
 
+  /* load marquee languages from the database (edited via the admin panel) */
+  useEffect(() => {
+    fetch(`${API}/api/languages`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setLangs(data.map((l) => ({ ...l, soft: hexToSoft(l.color) })))
+        }
+      })
+      .catch(() => {}) /* keep local fallback if backend is down */
+  }, [])
+
   /* auto-change pictures every 3 seconds (pauses on hover) */
   useEffect(() => {
     if (paused || slides.length === 0) return
     const id = setInterval(() => setIndex((i) => (i + 1) % slides.length), 3000)
     return () => clearInterval(id)
   }, [paused, slides.length])
-  const initial = user?.name ? user.name.charAt(0).toUpperCase() : 'A'
-
-  const toggleMode = (m) => {
-    setMode(m)
-    document.documentElement.setAttribute('data-mode', m)
-  }
 
   return (
     <div className="home2-root">
       {/* ambient glow orbs */}
       <div className="home2-orb home2-orb-1" />
       <div className="home2-orb home2-orb-2" />
-
-      {/* navbar */}
-      <nav className="home2-nav">
-        <div className="home2-brand">
-          <img src={logo} alt="Voice Converter" className="home2-brand-logo" />
-          <span className="home2-brand-title">
-            Voice <span className="home2-brand-accent">Converter</span>
-          </span>
-        </div>
-        <ul className="home2-links">
-          {['Meeting', 'Call', 'Chat Group', 'Voice Studio', 'Settings'].map((label) => (
-            <li key={label}>
-              <a
-                href={`#${label.toLowerCase().replace(/\s+/g, '-')}`}
-                onClick={(e) => {
-                  e.preventDefault()
-                  if (label === 'Call' && onOpenCall) onOpenCall()
-                  if (label === 'Meeting' && onOpenMeeting) onOpenMeeting()
-                  if (label === 'Chat Group' && onOpenChat) onOpenChat()
-                  if (label === 'Voice Studio' && onOpenStudio) onOpenStudio()
-                  if (label === 'Settings' && onOpenSettings) onOpenSettings()
-                }}
-              >
-                {label}
-              </a>
-            </li>
-          ))}
-        </ul>
-        <div className="home2-nav-right">
-          <div className="theme-toggle">
-            <button className={`theme-toggle-btn ${mode === 'dark' ? 'active' : ''}`} onClick={() => toggleMode('dark')}>
-              <Moon size={14} />
-            </button>
-            <button className={`theme-toggle-btn ${mode === 'light' ? 'active' : ''}`} onClick={() => toggleMode('light')}>
-              <Sun size={14} />
-            </button>
-          </div>
-          <div className="home2-profile-wrap">
-            <button className="home2-profile-btn" onClick={() => setMenuOpen((v) => !v)}>
-              <span className="home2-pfp">
-                {user?.avatar ? <img src={user.avatar} alt={user?.name || 'me'} /> : initial}
-              </span>
-              <ChevronDown size={14} style={{ transform: menuOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
-            </button>
-
-            {menuOpen && (
-              <>
-                <div className="home2-menu-backdrop" onClick={() => setMenuOpen(false)} />
-                <div className="home2-menu">
-                  <div className="home2-menu-head">
-                    <span className="home2-pfp big">
-                      {user?.avatar ? <img src={user.avatar} alt={user?.name || 'me'} /> : initial}
-                    </span>
-                    <div className="home2-menu-id">
-                      <span className="home2-menu-name">{user?.name || 'Guest User'}</span>
-                      <span className="home2-menu-mail">{user?.email || 'user@voiceconverter.app'}</span>
-                    </div>
-                  </div>
-                  <button
-                    className="home2-menu-item"
-                    onClick={() => { setMenuOpen(false); if (onOpenSettings) onOpenSettings() }}
-                  >
-                    <Settings size={15} /> Settings & Preferences
-                  </button>
-                  <button
-                    className="home2-menu-item danger"
-                    onClick={() => { setMenuOpen(false); onLogout() }}
-                  >
-                    <LogOut size={15} /> Logout
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      </nav>
 
       {/* main — auto-changing picture slideshow box */}
       <main className="home2-main">
@@ -162,6 +120,38 @@ export default function Home2({ onLogout, user, onOpenCall, onOpenMeeting, onOpe
           </div>
         </div>
       </main>
+
+      {/* languages marquee — boxes slide right → left, one language per box */}
+      <section className="home2-langs" aria-label="Supported languages">
+        <div className="home2-langs-head">
+          <span className="home2-langs-badge"><Languages size={13} /> 20+ Languages</span>
+          <p className="home2-langs-sub">
+            Speak your language — everyone hears theirs. Real-time translation on every call.
+          </p>
+        </div>
+
+        <div className="home2-langs-marquee">
+          <div className="home2-langs-track">
+            {[0, 1].map((copy) => (
+              <div className="home2-langs-group" key={copy} aria-hidden={copy === 1}>
+                {langs.map((l) => (
+                  <div
+                    key={`${copy}-${l._id || l.name}`}
+                    className="home2-lang-card"
+                    style={{ '--lang-accent': l.color, '--lang-soft': l.soft || hexToSoft(l.color) }}
+                  >
+                    <span className="home2-lang-glyph">{l.glyph || (l.name || '?').charAt(0)}</span>
+                    <span className="home2-lang-meta">
+                      <span className="home2-lang-name">{l.name}</span>
+                      <span className="home2-lang-native">{l.native || l.name}</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
     </div>
   )
 }

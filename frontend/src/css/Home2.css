@@ -190,3 +190,131 @@
 .home2-menu-item:hover { background: var(--accent-soft); }
 .home2-menu-item.danger { color: #ef4444; }
 .home2-menu-item.danger:hover { background: rgba(239,68,68,0.12); }
+
+/* ═══════════════════════════════════════════════════════
+   Languages marquee — boxes slide right → left (below slideshow)
+   ═══════════════════════════════════════════════════════ */
+
+.home2-langs {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  padding: 0 0 3.25rem;
+}
+
+.home2-langs-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0 1.25rem;
+  margin-bottom: 1.6rem;
+  text-align: center;
+}
+
+.home2-langs-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.home2-langs-sub {
+  margin: 0;
+  max-width: 560px;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+/* full-width viewport with soft fade on both edges */
+.home2-langs-marquee {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  padding: 0.35rem 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+}
+
+.home2-langs-track {
+  display: flex;
+  width: max-content;
+  animation: home2LangsScroll 38s linear infinite;
+  will-change: transform;
+}
+
+/* hover par ruk jata hai taake language parh sako */
+.home2-langs-marquee:hover .home2-langs-track { animation-play-state: paused; }
+
+@keyframes home2LangsScroll {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+
+.home2-langs-group {
+  display: flex;
+  align-items: stretch;
+  gap: 1rem;
+  padding-right: 1rem;
+}
+
+.home2-lang-card {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 196px;
+  padding: 0.7rem 1rem 0.7rem 0.7rem;
+  border-radius: 1rem;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22);
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.home2-lang-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--lang-accent);
+  box-shadow: 0 16px 36px -14px var(--lang-accent);
+}
+
+.home2-lang-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 0.75rem;
+  background: var(--lang-soft);
+  border: 1px solid var(--lang-accent);
+  color: var(--lang-accent);
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.home2-lang-meta { display: flex; flex-direction: column; min-width: 0; }
+.home2-lang-name { font-size: 0.9rem; font-weight: 700; color: var(--text); }
+.home2-lang-native { font-size: 0.76rem; color: var(--text-muted); }
+
+/* small screens: tighter boxes + faster loop */
+@media (max-width: 640px) {
+  .home2-lang-card { min-width: 172px; padding: 0.6rem 0.85rem 0.6rem 0.6rem; }
+  .home2-lang-glyph { width: 34px; height: 34px; font-size: 0.95rem; }
+  .home2-langs-track { animation-duration: 26s; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home2-langs-track { animation: none; }
+  .home2-langs-marquee { overflow-x: auto; }
+}
+

@@ -1,52 +1,21 @@
 import { useState } from 'react'
-import {
+import {Sign In
   Mail, Lock, User, Eye, EyeOff, ArrowLeft, ArrowRight,
-  Sparkles, Globe, Zap, Phone, Check
+  Sparkles, Globe, Zap
 } from 'lucide-react'
 import logo from '../services/pictures/Logo_App.png.jpg'
 import '../css/AuthPage.css'
 
+const LANGS = ['English', 'Hindi', 'Urdu', 'Spanish', 'French', 'Japanese']
+
 export default function AuthPage({ onBack, defaultTab = 'signup' }) {
   const [tab, setTab] = useState(defaultTab)
-  const [method, setMethod] = useState('email')
   const [showPass, setShowPass] = useState(false)
-  const [form, setForm] = useState({ name: '', email: '', password: '', phone: '' })
+  const [form, setForm] = useState({ name: '', email: '', password: '', lang: '' })
   const [agree, setAgree] = useState(false)
-  const [errors, setErrors] = useState({})
 
-  const set = (k) => (e) => {
-    setForm(prev => ({ ...prev, [k]: e.target.value }))
-    setErrors(prev => ({ ...prev, [k]: '' }))
-  }
-
-  // live password rule checks
-  const pw = form.password
-  const pwRules = [
-    { ok: pw.length >= 8, label: 'At least 8 characters' },
-    { ok: /[A-Z]/.test(pw), label: 'One uppercase letter (A-Z)' },
-    { ok: /[a-z]/.test(pw), label: 'One lowercase letter (a-z)' },
-    { ok: /[0-9]/.test(pw), label: 'One number (0-9)' },
-    { ok: /[^A-Za-z0-9]/.test(pw), label: 'One special character (!@#$...)' },
-  ]
-  const pwValid = pwRules.every(r => r.ok)
-
-  const validate = () => {
-    const e = {}
-    if (tab === 'signup' && !form.name.trim()) e.name = 'Name is required'
-    if (method === 'email') {
-      if (!form.email.trim()) e.email = 'Email is required'
-      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) e.email = 'Enter a valid email'
-    } else {
-      if (!form.phone.trim()) e.phone = 'Contact number is required'
-      else if (!/^[0-9]{10,15}$/.test(form.phone.replace(/[\s\-()]/g, ''))) e.phone = 'Enter a valid contact number'
-    }
-    if (!form.password) e.password = 'Password is required'
-    else if (!pwValid) e.password = 'Password does not meet all requirements'
-    setErrors(e)
-    return Object.keys(e).length === 0
-  }
-
-  const submit = (ev) => { ev.preventDefault(); if (validate()) { /* UI only for now */ } }
+  const set = (k) => (e) => setForm(prev => ({ ...prev, [k]: e.target.value }))
+  const submit = (e) => { e.preventDefault() /* UI only for now */ }
 
   const perks = [
     { icon: Globe, text: 'Real-time translation across 20+ languages' },
@@ -165,66 +134,37 @@ export default function AuthPage({ onBack, defaultTab = 'signup' }) {
             </div>
 
             {/* form */}
-            <form onSubmit={submit} className="auth-form" noValidate>
+            <form onSubmit={submit} className="auth-form">
               {tab === 'signup' && (
-                <div className="auth-field-block">
-                  <Field icon={User} type="text" autoComplete="off" placeholder="Full Name" value={form.name} onChange={set('name')} error={errors.name} />
-                  {errors.name && <span className="auth-error">{errors.name}</span>}
-                </div>
+                <Field icon={User} type="text" placeholder="Full Name" value={form.name} onChange={set('name')} />
               )}
 
-              {/* method toggle — Email / Contact */}
-              <div className="auth-method">
-                {[
-                  { key: 'email', icon: Mail, label: 'Email' },
-                  { key: 'phone', icon: Phone, label: 'Contact' },
-                ].map(m => (
-                  <button
-                    key={m.key}
-                    type="button"
-                    onClick={() => setMethod(m.key)}
-                    className={`auth-method-btn ${method === m.key ? 'active' : ''}`}
-                  >
-                    <m.icon size={15} /> {m.label}
-                  </button>
-                ))}
+              <Field icon={Mail} type="email" placeholder="Email Address" value={form.email} onChange={set('email')} />
+
+              <div className="auth-pass-wrap">
+                <Field icon={Lock} type={showPass ? 'text' : 'password'} placeholder="Password" value={form.password} onChange={set('password')} />
+                <button
+                  type="button"
+                  onClick={() => setShowPass(v => !v)}
+                  className="auth-pass-toggle"
+                >
+                  {showPass ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
               </div>
 
-              {method === 'email' ? (
-                <div className="auth-field-block">
-                  <Field icon={Mail} type="email" autoComplete="off" placeholder="Email Address" value={form.email} onChange={set('email')} error={errors.email} />
-                  {errors.email && <span className="auth-error">{errors.email}</span>}
-                </div>
-              ) : (
-                <div className="auth-field-block">
-                  <Field icon={Phone} type="tel" autoComplete="off" placeholder="Contact Number" value={form.phone} onChange={set('phone')} error={errors.phone} />
-                  {errors.phone && <span className="auth-error">{errors.phone}</span>}
+              {tab === 'signup' && (
+                <div className="auth-select-wrap">
+                  <Globe size={16} className="auth-field-icon" />
+                  <select
+                    value={form.lang}
+                    onChange={set('lang')}
+                    className="auth-select"
+                  >
+                    <option value="">Preferred Language</option>
+                    {LANGS.map(l => <option key={l} value={l}>{l}</option>)}
+                  </select>
                 </div>
               )}
-
-              <div className="auth-field-block">
-                <div className="auth-pass-wrap">
-                  <Field icon={Lock} type={showPass ? 'text' : 'password'} placeholder="Password" value={form.password} onChange={set('password')} error={errors.password} />
-                  <button
-                    type="button"
-                    onClick={() => setShowPass(v => !v)}
-                    className="auth-pass-toggle"
-                  >
-                    {showPass ? <EyeOff size={17} /> : <Eye size={17} />}
-                  </button>
-                </div>
-                {errors.password && <span className="auth-error">{errors.password}</span>}
-
-                {/* live password requirements */}
-                <ul className="pw-rules">
-                  {pwRules.map((r, i) => (
-                    <li key={i} className={r.ok ? 'ok' : ''}>
-                      <span className="pw-tick">{r.ok ? <Check size={12} /> : <span className="pw-dot" />}</span>
-                      {r.label}
-                    </li>
-                  ))}
-                </ul>
-              </div>
 
               {tab === 'login' ? (
                 <div className="auth-row">
@@ -260,11 +200,11 @@ export default function AuthPage({ onBack, defaultTab = 'signup' }) {
 }
 
 /* ── reusable input field ── */
-function Field({ icon: Icon, error, ...props }) {
+function Field({ icon: Icon, ...props }) {
   return (
     <div className="auth-field">
       <Icon size={16} className="auth-field-icon" />
-      <input {...props} className={`auth-input ${error ? 'error' : ''}`} />
+      <input {...props} className="auth-input" />
     </div>
   )
 }

@@ -12,8 +12,21 @@
   --bg-card:       rgba(10, 15, 30, 0.85);
   --bg-input:      rgba(240, 244, 255, 0.04);
   --bg-nav:        rgba(3, 7, 18, 0.88);
-  --nav-bg:        rgba(240, 244, 255, 0.95); /* dark mode: white navbar */
-  --nav-text:      #0F172A;                   /* dark mode: dark text on white navbar */
+  --nav-bg:        #FFFFFF;                   /* dark mode: solid white navbar */
+  --nav-text:      #0B1220;                   /* dark mode: dark text on white navbar */
+  --nav-muted:     rgba(11, 18, 32, 0.62);
+  --nav-dim:       rgba(11, 18, 32, 0.38);
+  --nav-border:    rgba(11, 18, 32, 0.10);
+  --nav-border-soft: rgba(11, 18, 32, 0.06);
+  --nav-surface:   rgba(11, 18, 32, 0.055);
+  --nav-hover:     rgba(37, 99, 235, 0.10);
+  --nav-strong-border: rgba(37, 99, 235, 0.38);
+  --nav-active-bg: linear-gradient(135deg, #2563EB, #7C3AED);
+  --nav-active-text: #FFFFFF;
+  --nav-active-shadow: 0 6px 18px rgba(37, 99, 235, 0.30);
+  --nav-shadow:    0 10px 30px rgba(2, 6, 23, 0.18);
+  --nav-glow:      rgba(37, 99, 235, 0.12);
+  --nav-line:      rgba(37, 99, 235, 0.35);
 
   --text:          #F0F4FF;
   --text-muted:    rgba(240, 244, 255, 0.50);
@@ -29,8 +42,21 @@
   --bg-card:       rgba(255, 255, 255, 0.85);
   --bg-input:      rgba(59, 130, 246, 0.06);
   --bg-nav:        rgba(238, 242, 255, 0.92);
-  --nav-bg:        rgba(59, 130, 246, 0.95);  /* light mode: blue navbar */
-  --nav-text:      #ffffff;                   /* light mode: white text on blue navbar */
+  --nav-bg:        #2563EB;                   /* light mode: solid blue navbar */
+  --nav-text:      #FFFFFF;                   /* light mode: white text on blue navbar */
+  --nav-muted:     rgba(255, 255, 255, 0.78);
+  --nav-dim:       rgba(255, 255, 255, 0.58);
+  --nav-border:    rgba(255, 255, 255, 0.22);
+  --nav-border-soft: rgba(255, 255, 255, 0.12);
+  --nav-surface:   rgba(15, 23, 42, 0.16);
+  --nav-hover:     rgba(15, 23, 42, 0.24);
+  --nav-strong-border: rgba(255, 255, 255, 0.68);
+  --nav-active-bg: #FFFFFF;
+  --nav-active-text: #1D4ED8;
+  --nav-active-shadow: 0 6px 16px rgba(15, 23, 42, 0.18);
+  --nav-shadow:    0 12px 32px rgba(30, 64, 175, 0.28);
+  --nav-glow:      rgba(255, 255, 255, 0.14);
+  --nav-line:      rgba(255, 255, 255, 0.55);
 
   --text:          #0A0F1E;
   --text-muted:    #334155;

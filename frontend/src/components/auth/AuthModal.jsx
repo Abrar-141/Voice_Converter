@@ -18,9 +18,13 @@ export default function AuthModal({ onBack, onAuthed, defaultTab = 'signup' }) {
   }, [onBack, success])
 
   // mock success flow: checkmark animation, then go to Home2 (or fall back)
-  const handleAuthed = () => {
+  const handleAuthed = (authedUser) => {
     setSuccess(true)
-    setTimeout(() => { setSuccess(false); (onAuthed || onBack) && (onAuthed || onBack)() }, 1900)
+    setTimeout(() => {
+      setSuccess(false)
+      const next = onAuthed || onBack
+      if (next) next(authedUser)
+    }, 1900)
   }
 
   const indicatorStyle = {

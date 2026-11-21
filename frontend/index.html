@@ -4,6 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Voice Converter</title>
+    <script>
+      /* apply the saved theme before React paints (no dark/light flash) */
+      (() => {
+        try {
+          const saved = JSON.parse(localStorage.getItem('vc_prefs') || '{}').theme
+          const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+          const mode = saved === 'light' ? 'light'
+            : saved === 'system' ? (systemDark ? 'dark' : 'light')
+              : saved === 'neon' ? 'neon'
+                : 'dark'
+          document.documentElement.setAttribute('data-mode', mode)
+        } catch {
+          document.documentElement.setAttribute('data-mode', 'dark')
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>
