@@ -215,6 +215,39 @@ body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-fa
   padding: 0.85rem 1.5rem; border-top: 1px solid var(--border);
   font-size: 0.78rem; color: var(--text-muted); line-height: 1.6; margin: 0;
 }
+
+/* ── Home2Admin — languages marquee editor ── */
+.h2a-lang-row {
+  display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border); border-radius: 12px;
+  background: var(--bg-input);
+}
+.h2a-lang-num {
+  width: 30px; flex-shrink: 0;
+  font-size: 0.74rem; font-weight: 700; color: var(--text-muted);
+}
+.h2a-lang-glyph {
+  display: flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; flex-shrink: 0;
+  border: 1px solid currentColor; border-radius: 10px;
+  background: var(--bg-input);
+  font-size: 1rem; font-weight: 800; line-height: 1;
+}
+.h2a-lang-input { flex: 1 1 150px; min-width: 120px; }
+.h2a-lang-glyphinput {
+  width: 64px; flex-shrink: 0;
+  text-align: center; font-weight: 700;
+}
+.h2a-lang-color {
+  display: inline-flex; align-items: center; gap: 0.45rem;
+  padding: 0.3rem 0.6rem; border: 1px solid var(--border); border-radius: 9px;
+  background: var(--bg-input);
+  font-size: 0.72rem; color: var(--text-muted);
+}
+.h2a-lang-color input[type="color"] {
+  width: 22px; height: 22px; padding: 0; border: none; background: none; cursor: pointer;
+}
 .h2a-note code {
   background: var(--accent-soft); color: var(--accent);
   padding: 0.05rem 0.4rem; border-radius: 5px; font-size: 0.74rem;

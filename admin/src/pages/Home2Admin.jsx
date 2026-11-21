@@ -1,5 +1,8 @@
 import { useState, useEffect } from 'react'
-import { Upload, Trash2, ArrowUp, ArrowDown, RefreshCw, Frame, Image as ImageIcon } from 'lucide-react'
+import {
+  Upload, Trash2, ArrowUp, ArrowDown, RefreshCw, Frame, Image as ImageIcon,
+  Languages, Plus, Save,
+} from 'lucide-react'
 
 const API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
 
@@ -11,6 +14,9 @@ export default function Home2Admin() {
   const [uploading, setUploading] = useState(false)
   const [drag, setDrag] = useState(false)
   const [toast, setToast] = useState('')
+  const [langs, setLangs] = useState([])
+  const [langsLoading, setLangsLoading] = useState(true)
+  const [savingLangs, setSavingLangs] = useState(false)
 
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 2500) }
 
@@ -27,7 +33,20 @@ export default function Home2Admin() {
     }
   }
 
-  useEffect(() => { load() }, [])
+  const loadLangs = async () => {
+    try {
+      setLangsLoading(true)
+      const res = await fetch(`${API}/api/languages`)
+      const data = await res.json()
+      setLangs(Array.isArray(data) ? data : [])
+    } catch {
+      showToast('✗ Failed to load languages. Is backend running?')
+    } finally {
+      setLangsLoading(false)
+    }
+  }
+
+  useEffect(() => { load(); loadLangs() }, [])
 
   const uploadFile = (file) => {
     if (!file) return
@@ -91,6 +110,66 @@ export default function Home2Admin() {
       await fetch(`${API}/api/homepictures/${id}`, { method: 'DELETE' })
       showToast('✓ Picture deleted')
       load()
+    } catch { showToast('✗ Delete failed') }
+  }
+
+  /* ── languages marquee ── */
+  const updateLang = (id, field, value) =>
+    setLangs((prev) => prev.map((l) => (l._id === id ? { ...l, [field]: value } : l)))
+
+  const moveLang = (idx, dir) => {
+    const swap = dir === 'up' ? idx - 1 : idx + 1
+    if (swap < 0 || swap >= langs.length) return
+    setLangs((prev) => {
+      const next = [...prev]
+      const tmp = next[idx]
+      next[idx] = next[swap]
+      next[swap] = tmp
+      return next.map((l, i) => ({ ...l, order: i + 1 }))
+    })
+  }
+
+  const addLang = async () => {
+    try {
+      const res = await fetch(`${API}/api/languages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'New Language', native: 'New', glyph: 'N', color: '#3b82f6' }),
+      })
+      if (!res.ok) throw new Error()
+      showToast('✓ Language added — naam edit karke Save Languages dabao')
+      loadLangs()
+    } catch { showToast('✗ Add failed') }
+  }
+
+  const saveLangs = async () => {
+    try {
+      setSavingLangs(true)
+      await Promise.all(
+        langs.map((l, idx) =>
+          fetch(`${API}/api/languages/${l._id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: l.name, native: l.native, glyph: l.glyph, color: l.color, order: idx + 1,
+            }),
+          })
+        )
+      )
+      showToast('✓ Languages saved — dashboard pe live!')
+      loadLangs()
+    } catch {
+      showToast('✗ Save failed. Try again.')
+    } finally {
+      setSavingLangs(false)
+    }
+  }
+
+  const removeLang = async (id) => {
+    try {
+      await fetch(`${API}/api/languages/${id}`, { method: 'DELETE' })
+      setLangs((prev) => prev.filter((l) => l._id !== id))
+      showToast('✓ Language removed')
     } catch { showToast('✗ Delete failed') }
   }
 
@@ -227,6 +306,104 @@ export default function Home2Admin() {
         Tip: nayi picture slideshow ke aakhir mein jati hai — ↑ ↓ buttons se order set karo.
         Frontend par turant nazar aa jayengi.
       </p>
+
+      {/* ── languages marquee editor — slideshow ke neeche wale boxes ── */}
+      <div className="adm-card">
+        <div className="adm-card-top">
+          <div className="adm-card-label">
+            <span className="adm-card-num"><Languages size={13} /></span>
+            <span className="adm-card-name">Home2 Languages Marquee</span>
+          </div>
+          <span className="adm-brand-badge">{langs.length} language{langs.length === 1 ? '' : 's'}</span>
+        </div>
+
+        <div style={{ padding: '1.25rem 1.5rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <p className="adm-page-sub" style={{ margin: 0 }}>
+            Slideshow ke neeche right → left chalne wale language boxes — name, native script, badge letter
+            aur colour yahan se change karo. <strong>Save Languages</strong> dabate hi Home2 dashboard par live.
+          </p>
+
+          {langsLoading ? (
+            <p style={{ color: 'var(--text-muted)' }}>Loading languages...</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              {langs.map((l, idx) => (
+                <div key={l._id} className="h2a-lang-row">
+                  <span className="h2a-lang-num">#{idx + 1}</span>
+
+                  <span className="h2a-lang-glyph" style={{ color: l.color, borderColor: l.color }}>
+                    {l.glyph || (l.name || '?').charAt(0)}
+                  </span>
+
+                  <input
+                    className="adm-input h2a-lang-input"
+                    value={l.name}
+                    onChange={(e) => updateLang(l._id, 'name', e.target.value)}
+                    placeholder="Language name"
+                    title="Language name (English)"
+                  />
+                  <input
+                    className="adm-input h2a-lang-input"
+                    value={l.native}
+                    onChange={(e) => updateLang(l._id, 'native', e.target.value)}
+                    placeholder="Native name"
+                    title="Native name — e.g. हिन्दी"
+                  />
+                  <input
+                    className="adm-input h2a-lang-glyphinput"
+                    value={l.glyph}
+                    onChange={(e) => updateLang(l._id, 'glyph', e.target.value.slice(0, 3))}
+                    placeholder="अ"
+                    title="Badge letter"
+                  />
+
+                  <label className="h2a-lang-color" title="Badge colour">
+                    <input
+                      type="color"
+                      value={/^#[0-9a-f]{6}$/i.test(l.color) ? l.color : '#3b82f6'}
+                      onChange={(e) => updateLang(l._id, 'color', e.target.value)}
+                    />
+                    <span>{l.color}</span>
+                  </label>
+
+                  <div style={{ display: 'flex', gap: '0.35rem', marginLeft: 'auto' }}>
+                    <button
+                      className="adm-tag-add" title="Move up" onClick={() => moveLang(idx, 'up')} disabled={idx === 0}
+                      style={{ opacity: idx === 0 ? 0.35 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', width: 30, height: 30 }}
+                    ><ArrowUp size={14} /></button>
+                    <button
+                      className="adm-tag-add" title="Move down" onClick={() => moveLang(idx, 'down')} disabled={idx === langs.length - 1}
+                      style={{ opacity: idx === langs.length - 1 ? 0.35 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', width: 30, height: 30 }}
+                    ><ArrowDown size={14} /></button>
+                    <button
+                      className="adm-tag-add" title="Delete language" onClick={() => removeLang(l._id)}
+                      style={{ color: '#ef4444', display: 'flex', alignItems: 'center', justifyContent: 'center', width: 30, height: 30 }}
+                    ><Trash2 size={14} /></button>
+                  </div>
+                </div>
+              ))}
+
+              {langs.length === 0 && (
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                  No languages yet — "Add Language" dabao.
+                </p>
+              )}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <button className="adm-save-btn" onClick={addLang}><Plus size={15} /> Add Language</button>
+            <button className="adm-save-btn" onClick={saveLangs} disabled={savingLangs || langsLoading}>
+              <Save size={15} /> {savingLangs ? 'Saving...' : 'Save Languages'}
+            </button>
+          </div>
+
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.78rem', margin: 0 }}>
+            Tip: ↑ ↓ se order set karo, phir <strong>Save Languages</strong> dabao. Saari languages delete karne par
+            default list wapas aa jati hai (GET route khali collection ko seed karta hai).
+          </p>
+        </div>
+      </div>
 
       {toast && <div className="adm-toast">{toast}</div>}
     </div>

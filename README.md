@@ -1,79 +1,45 @@
-# Voice Converter Project
+# Voice Converter — Run Commands & URLs
 
-Real-time AI voice translation calling system.
+## Run Commands
 
----
+```bash
+# 1) First time only — install dependencies
+cd d:\Voice_Converter
+npm run install:all
 
-## Project Structure
+# 2) Start backend + frontend + admin (one terminal)
+cd d:\Voice_Converter
+npm run dev
 
+# 3) Stop all
+Ctrl + C
 ```
-Voice_Converter/
-├── backend/      (Node.js, Express, Socket.io, MongoDB)
-├── frontend/     (React + Vite, Tailwind CSS)
-├── admin/        (React + Vite, Tailwind CSS)
-└── README.md
-```
 
----
-
-## Install Dependencies
+Manual (3 terminals):
 
 ```bash
 # Backend
 cd d:\Voice_Converter\backend
-npm install
+node server.js
 
 # Frontend
 cd d:\Voice_Converter\frontend
-npm install
+npm run dev
 
 # Admin
 cd d:\Voice_Converter\admin
-npm install
-```
-
----
-
-## Run All Three (3 separate terminals)
-
-```bash
-# Terminal 1 — Backend (port 5000)
-cd d:\Voice_Converter\backend
-node server.js
-
-# Terminal 2 — Frontend (port 3000)
-cd d:\Voice_Converter\frontend
-npm run dev
-
-# Terminal 3 — Admin (port 5173)
-cd d:\Voice_Converter\admin
 npm run dev
 ```
 
-### URLs
-| App      | URL                   |
-|----------|-----------------------|
-| Backend  | http://localhost:5000 |
-| Frontend | http://localhost:3000 |
-| Admin    | http://localhost:5173 |
-
 ---
 
-## Save & Push to GitHub
+## URLs & IPs
 
-```bash
-cd d:\Voice_Converter
-git add .
-git commit -m "your message here"
-git push
-```
+| App | Local URL | LAN IP URL | Port |
+|---|---|---|---|
+| Frontend | http://localhost:3000 | http://192.168.0.231:3000 | 3000 |
+| Admin | http://localhost:5173 | http://192.168.0.231:5173 | 5173 |
+| Backend API | http://localhost:5000 | http://192.168.0.231:5000 | 5000 |
+| Health | http://localhost:5000/health | http://192.168.0.231:5000/health | 5000 |
 
----
-
-## Environment Variables
-
-- `backend/.env` — PORT, MONGO_URI, CLIENT_URL, ADMIN_URL, JWT_SECRET, AWS credentials
-- `frontend/.env` — VITE_API_BASE_URL, VITE_SOCKET_URL
-- `admin/.env` — VITE_API_BASE_URL
-
-> `.env` files are gitignored and will NOT be pushed to GitHub.
+> LAN IP (Wi-Fi): `192.168.0.231` — mobile/doosre device se kholne ke liye Vite ko `--host` se chalana hoga.
