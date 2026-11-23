@@ -45,6 +45,7 @@ export default function SignUp({ onAuthed }) {
       const { data } = await apiClient.post('/api/auth/signup', { name: form.name, email: fullEmail, password: form.password })
       localStorage.setItem('vc_token', data.token)
       localStorage.setItem('vc_user', JSON.stringify(data.user))
+      localStorage.setItem('vc_last_email', data.user.email || fullEmail)
       setIsSubmitting(false)
       onAuthed && onAuthed(data.user)
     } catch (err) {

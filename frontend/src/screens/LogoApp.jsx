@@ -4,7 +4,7 @@ import apiClient from '../api/client'
 import logo from '../services/pictures/Logo_App.png.jpg'
 import '../css/LogoApp.css'
 import HomeScreen from './HomeScreen'
-import AuthModal from '../components/auth/AuthModal'
+import { LoginPage, SignupPage, ForgotPage, VerifyCodePage } from './AuthScreens'
 import AppNav from '../components/AppNav'
 import Home2 from '../components/Home2'
 import CallPage from '../components/CallPage'
@@ -13,11 +13,12 @@ import ChatPage from '../components/ChatPage'
 import StudioPage from '../components/StudioPage'
 import LiveTranslatePage from '../components/LiveTranslatePage'
 import SettingsPage from '../components/SettingsPage'
+import PricingPage from '../components/PricingPage'
 
 const socket = io(import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000')
 
 /* every page after login shares the same navbar (AppNav) */
-const APP_PAGES = ['home2', 'meeting', 'call', 'chat', 'studio', 'live', 'settings']
+const APP_PAGES = ['home2', 'meeting', 'call', 'chat', 'studio', 'live', 'pricing', 'settings']
 
 const readStoredUser = () => {
   try {
@@ -61,8 +62,11 @@ const readInitialPage = () => {
 export default function LogoApp() {
   const [page, setPage] = useState(readInitialPage)
   const [deepRoom] = useState(readDeepLinkRoom)
-  const [authTab, setAuthTab] = useState('signup')
   const [user, setUser] = useState(readStoredUser)
+  /* signup ke baad email-code page ke liye pending auth */
+  const [pendingAuth, setPendingAuth] = useState(null)
+  const [verifyEmail, setVerifyEmail] = useState('')
+  const [verifyDev, setVerifyDev] = useState('')
 
   useEffect(() => {
     apiClient.get('/health').catch(() => {})
@@ -77,7 +81,7 @@ export default function LogoApp() {
     } catch { /* noop */ }
   }, [page])
 
-  const openAuth = (tab) => { setAuthTab(tab); setPage('auth') }
+  const openAuth = (tab) => { setPage(tab === 'login' ? 'login' : 'signup') }
   const goHome = () => setPage('home2')
   const logout = () => {
     localStorage.removeItem('vc_token')
@@ -88,7 +92,59 @@ export default function LogoApp() {
   }
 
   if (page === 'next') return <HomeScreen onSignIn={() => openAuth('login')} onSignUp={() => openAuth('signup')} />
-  if (page === 'auth') return <AuthModal onBack={() => setPage('next')} onAuthed={(u) => { setUser(u || readStoredUser()); setPage('home2') }} defaultTab={authTab} />
+
+  if (page === 'login') {
+    return (
+      <LoginPage
+        onBack={() => setPage('next')}
+        onSignup={() => setPage('signup')}
+        onForgot={() => setPage('forgot')}
+        onAuthed={(u) => { setUser(u || readStoredUser()); setPage('home2') }}
+      />
+    )
+  }
+
+  if (page === 'signup') {
+    return (
+      <SignupPage
+        onBack={() => setPage('next')}
+        onLogin={() => setPage('login')}
+        onPending={(p) => {
+          setPendingAuth(p)
+          setVerifyEmail(p.email)
+          setVerifyDev(p.devCode || '')
+          setPage('verify')
+        }}
+      />
+    )
+  }
+
+  if (page === 'forgot') {
+    return <ForgotPage onBack={() => setPage('login')} onLogin={() => setPage('login')} />
+  }
+
+  if (page === 'verify') {
+    return (
+      <VerifyCodePage
+        email={verifyEmail}
+        devCode={verifyDev}
+        pending={pendingAuth}
+        onBack={() => setPage('login')}
+        onVerified={() => {
+          if (pendingAuth) {
+            localStorage.setItem('vc_token', pendingAuth.token)
+            localStorage.setItem('vc_user', JSON.stringify(pendingAuth.user))
+            localStorage.setItem('vc_last_email', pendingAuth.email || '')
+            setUser(pendingAuth.user)
+            setPendingAuth(null)
+            setPage('home2')
+          } else {
+            setPage('login')
+          }
+        }}
+      />
+    )
+  }
 
   if (APP_PAGES.includes(page)) {
     return (
@@ -104,11 +160,12 @@ export default function LogoApp() {
               onOpenStudio={() => setPage('studio')}
             />
           )}
-          {page === 'meeting' && <MeetingPage onBack={goHome} initialRoomId={deepRoom} />}
-          {page === 'call' && <CallPage />}
-          {page === 'chat' && <ChatPage onBack={goHome} onOpenSettings={() => setPage('settings')} />}
-          {page === 'studio' && <StudioPage onBack={goHome} />}
+          {page === 'meeting' && <MeetingPage onBack={goHome} initialRoomId={deepRoom} onOpenPricing={() => setPage('pricing')} />}
+          {page === 'call' && <CallPage onOpenPricing={() => setPage('pricing')} />}
+          {page === 'chat' && <ChatPage onOpenSettings={() => setPage('settings')} onOpenPricing={() => setPage('pricing')} />}
+          {page === 'studio' && <StudioPage onBack={goHome} onOpenPricing={() => setPage('pricing')} />}
           {page === 'live' && <LiveTranslatePage onBack={goHome} />}
+          {page === 'pricing' && <PricingPage onBack={goHome} onOpenSettings={() => setPage('settings')} />}
           {page === 'settings' && <SettingsPage onBack={goHome} onLogout={logout} />}
         </div>
       </div>

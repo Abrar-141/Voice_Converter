@@ -9,6 +9,12 @@ const signToken = (id) =>
 
 const publicUser = (u) => ({ id: u._id, name: u.name, email: u.email, phone: u.phone })
 
+const normalizeEmail = (value) => {
+  const raw = String(value || '').toLowerCase().trim()
+  if (!raw) return ''
+  return raw.includes('@') ? raw : `${raw}@gmail.com`
+}
+
 // POST /api/auth/signup — create account (saves to DB)
 router.post('/signup', async (req, res) => {
   try {
@@ -16,7 +22,7 @@ router.post('/signup', async (req, res) => {
     if (!name || !email || !password) {
       return res.status(400).json({ error: 'Name, email and password are required' })
     }
-    const cleanEmail = String(email).toLowerCase().trim()
+    const cleanEmail = normalizeEmail(email)
     const exists = await User.findOne({ email: cleanEmail })
     if (exists) {
       return res.status(409).json({ error: 'An account with this email already exists' })
@@ -29,23 +35,108 @@ router.post('/signup', async (req, res) => {
   }
 })
 
-// POST /api/auth/login — verify against DB
+// POST /api/auth/login — accepts full email, username/name, or email local part
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body
     if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required' })
+      return res.status(400).json({ error: 'Email/username and password are required' })
     }
-    const cleanEmail = String(email).toLowerCase().trim()
-    const user = await User.findOne({ email: cleanEmail })
-    if (!user) {
-      return res.status(401).json({ error: 'Invalid email or password' })
+
+    const raw = String(email).toLowerCase().trim()
+    const localPart = raw.split('@')[0]
+
+    /* full email, email local part (any domain), or account name */
+    const allUsers = await User.find({}).limit(500)
+    const users = allUsers.filter((user) => {
+      const mail = String(user.email || '').toLowerCase()
+      const name = String(user.name || '').toLowerCase()
+      return mail === raw
+        || mail === `${raw}@gmail.com`
+        || mail.split('@')[0] === localPart
+        || name === localPart
+    })
+
+    if (users.length === 0) {
+      return res.status(401).json({
+        error: `No account found for "${raw}". Use the email you signed up with or the name on the account.`,
+      })
     }
-    const ok = await bcrypt.compare(password, user.password)
-    if (!ok) {
-      return res.status(401).json({ error: 'Invalid email or password' })
+
+    for (const user of users) {
+      const ok = await bcrypt.compare(password, user.password)
+      if (ok) {
+        return res.json({ token: signToken(user._id), user: publicUser(user) })
+      }
     }
-    res.json({ token: signToken(user._id), user: publicUser(user) })
+
+    return res.status(401).json({
+      error: 'Password is incorrect for this account. Forgot it? Reset with the backend reset-password script.',
+    })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+/* ── 6-digit email codes (demo: no mail service, code returned as devCode) ── */
+const CODES = new Map()
+const CODE_TTL = 10 * 60 * 1000
+const MAX_TRIES = 5
+const newCode = () => String(Math.floor(100000 + Math.random() * 900000))
+
+const checkCode = (email, purpose, code) => {
+  const key = `${purpose}:${email}`
+  const entry = CODES.get(key)
+  if (!entry) return { error: 'Request a new code' }
+  if (Date.now() > entry.expires) { CODES.delete(key); return { error: 'Code expired — request a new one' } }
+  if (entry.tries >= MAX_TRIES) { CODES.delete(key); return { error: 'Too many attempts — request a new code' } }
+  if (String(code || '').trim() !== entry.code) { entry.tries += 1; return { error: 'Incorrect code — check the email again' } }
+  CODES.delete(key)
+  return { ok: true }
+}
+
+// POST /api/auth/request-code — { email, purpose: signup|reset }
+router.post('/request-code', async (req, res) => {
+  try {
+    const email = normalizeEmail(req.body?.email)
+    const purpose = req.body?.purpose === 'reset' ? 'reset' : 'signup'
+    if (!email) return res.status(400).json({ error: 'Email is required' })
+    if (purpose === 'reset') {
+      const exists = await User.findOne({ email })
+      if (!exists) return res.status(404).json({ error: 'No account found for this email' })
+    }
+    /* signup code: /signup hi duplicate account block karta hai — yahan resend allowed */
+    const code = newCode()
+    CODES.set(`${purpose}:${email}`, { code, expires: Date.now() + CODE_TTL, tries: 0 })
+    res.json({ sent: true, email, purpose, devCode: code, expiresIn: 600 })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+// POST /api/auth/verify-code — { email, purpose, code }
+router.post('/verify-code', (req, res) => {
+  const email = normalizeEmail(req.body?.email)
+  const purpose = req.body?.purpose === 'reset' ? 'reset' : 'signup'
+  const result = checkCode(email, purpose, req.body?.code)
+  if (result.error) return res.status(400).json({ error: result.error })
+  res.json({ verified: true, email, purpose })
+})
+
+// POST /api/auth/reset-password — { email, code, password }
+router.post('/reset-password', async (req, res) => {
+  try {
+    const email = normalizeEmail(req.body?.email)
+    const password = String(req.body?.password || '')
+    if (!email || !password) return res.status(400).json({ error: 'Email and new password are required' })
+    if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' })
+    const result = checkCode(email, 'reset', req.body?.code)
+    if (result.error) return res.status(400).json({ error: result.error })
+    const user = await User.findOne({ email })
+    if (!user) return res.status(404).json({ error: 'No account found for this email' })
+    user.password = await bcrypt.hash(password, 10)
+    await user.save()
+    res.json({ ok: true, email })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }

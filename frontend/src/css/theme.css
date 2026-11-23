@@ -8,10 +8,10 @@
   --accent-soft:   rgba(59, 130, 246, 0.12);
   --accent-border: rgba(59, 130, 246, 0.30);
 
-  --bg:            #030712;
-  --bg-card:       rgba(10, 15, 30, 0.85);
-  --bg-input:      rgba(240, 244, 255, 0.04);
-  --bg-nav:        rgba(3, 7, 18, 0.88);
+  --bg:            #123f8f;
+  --bg-card:       rgba(255, 255, 255, 0.14);
+  --bg-input:      rgba(255, 255, 255, 0.18);
+  --bg-nav:        rgba(255, 255, 255, 0.10);
   --nav-bg:        #FFFFFF;                   /* dark mode: solid white navbar */
   --nav-text:      #0B1220;                   /* dark mode: dark text on white navbar */
   --nav-muted:     rgba(11, 18, 32, 0.62);
@@ -28,20 +28,20 @@
   --nav-glow:      rgba(37, 99, 235, 0.12);
   --nav-line:      rgba(37, 99, 235, 0.35);
 
-  --text:          #F0F4FF;
-  --text-muted:    rgba(240, 244, 255, 0.50);
-  --text-dim:      rgba(240, 244, 255, 0.25);
+  --text:          #FFFFFF;
+  --text-muted:    rgba(255, 255, 255, 0.76);
+  --text-dim:      rgba(255, 255, 255, 0.55);
 
-  --border:        rgba(240, 244, 255, 0.10);
-  --border-soft:   rgba(240, 244, 255, 0.06);
+  --border:        rgba(255, 255, 255, 0.28);
+  --border-soft:   rgba(255, 255, 255, 0.16);
 }
 
 /* ── Light Mode ── */
 [data-mode="light"] {
-  --bg:            #EEF2FF;
-  --bg-card:       rgba(255, 255, 255, 0.85);
-  --bg-input:      rgba(59, 130, 246, 0.06);
-  --bg-nav:        rgba(238, 242, 255, 0.92);
+  --bg:            #FFFFFF;
+  --bg-card:       #DCE9FF;
+  --bg-input:      #FFFFFF;
+  --bg-nav:        rgba(255, 255, 255, 0.95);
   --nav-bg:        #2563EB;                   /* light mode: solid blue navbar */
   --nav-text:      #FFFFFF;                   /* light mode: white text on blue navbar */
   --nav-muted:     rgba(255, 255, 255, 0.78);
@@ -58,13 +58,90 @@
   --nav-glow:      rgba(255, 255, 255, 0.14);
   --nav-line:      rgba(255, 255, 255, 0.55);
 
-  --text:          #0A0F1E;
-  --text-muted:    #334155;
-  --text-dim:      #64748B;
+  --text:          #13306B;
+  --text-muted:    #46679E;
+  --text-dim:      #6B8CBA;
 
-  --border:        rgba(59, 130, 246, 0.20);
-  --border-soft:   rgba(59, 130, 246, 0.10);
+  --border:        #BCD5FF;
+  --border-soft:   #D9E7FF;
 
   --accent-soft:   rgba(59, 130, 246, 0.14);
   --accent-border: rgba(59, 130, 246, 0.35);
 }
+
+/* ═══ base theme polish (dark + light) ═══ */
+:root { color-scheme: dark; }
+[data-mode="light"] { color-scheme: light; }
+
+html, body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* form controls theme ke hisab se */
+input,
+textarea,
+select,
+button {
+  color: inherit;
+  font-family: inherit;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-dim);
+  opacity: 1;
+}
+
+/* selection + scrollbar */
+::selection { background: var(--accent-soft); color: var(--text); }
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+[data-mode="light"] * { scrollbar-color: rgba(37, 99, 235, 0.35) transparent; }
+
+/* dark mode me koi bhi white-on-white text na ho, aur light mode me koi
+   bacha hua light text dark surface par na ho */
+:root {
+  --surface-elevated: rgba(255, 255, 255, 0.04);
+  --surface-soft:     rgba(240, 244, 255, 0.05);
+  --text-inverse:     #0B1220;
+  /* neon border tokens (blue theme) */
+  --neon-line:        rgba(255, 255, 255, 0.36);
+  --neon-glow:        0 0 18px rgba(120, 175, 255, 0.30);
+  --neon-inset:       inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+[data-mode="light"] {
+  --surface-elevated: #ffffff;
+  --surface-soft:     #dce9ff;
+  --text-inverse:     #ffffff;
+  /* neon border tokens (light theme) */
+  --neon-line:        #b9d6ff;
+  --neon-glow:        0 0 16px rgba(37, 99, 235, 0.16);
+  --neon-inset:       inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+
+/* ── app typography + subtle texture (blue theme) ── */
+:root {
+  --font-sans: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Noto Sans', 'Noto Nastaliq Urdu', 'Segoe UI Emoji', sans-serif;
+}
+html, body { font-family: var(--font-sans); }
+body {
+  background-color: var(--bg);
+  background-image: radial-gradient(rgba(147, 197, 253, 0.10) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-attachment: fixed;
+}
+[data-mode="light"] body {
+  background-image: radial-gradient(rgba(29, 78, 216, 0.05) 1px, transparent 1px);
+}
+h1, h2, h3, h4 { letter-spacing: -0.015em; }
+

@@ -4,9 +4,12 @@ import {
   Play, Pause, Check, CheckCheck, ArrowLeft, X, Languages, MessageSquare,
   Sparkles, Globe2, MicOff, Volume2, PhoneOff, Camera, CameraOff,
   Trash2, FileText, BellOff, PhoneIncoming, PhoneOutgoing, PhoneMissed,
-  Plus, SlidersHorizontal, Users, UserPlus, Copy, Share2, Pencil,
+  Plus, SlidersHorizontal, Users, UserPlus, Copy, Share2, Pencil, Settings,
+  Ban, ShieldCheck, UserX, Crown, Lock,
 } from 'lucide-react'
 import '../css/CallPage.css'
+import apiClient from '../api/client'
+import { translateMeetingText } from '../services/meetingNotes'
 
 const LANGS = [
   'English', 'Hindi', 'Urdu', 'Spanish', 'French', 'Arabic', 'Japanese',
@@ -23,27 +26,44 @@ const GRADS = [
 ]
 
 const REPLIES = [
-  { original: 'ठीक है, मैं देखता हूँ।', translated: 'Theek hai, main dekhta hoon.' },
+  { original: 'ठीक है, मैं देखता हूँ।', translated: 'Okay, let me check.' },
   { original: 'Perfect 👍', translated: 'Perfect 👍' },
-  { original: 'Thoda wait karo, abhi batata hoon.', translated: 'Thoda wait karo, abhi batata hoon.' },
+  { original: 'Please wait a moment, I will confirm.', translated: 'Please wait a moment, I will confirm.' },
 ]
 
 const EMOJIS = ['😀', '😂', '❤️', '👍', '🙏', '🎉', '😍', '😎', '🔥', '🎧', '🌍', '✅']
 const CAPTIONS = [
   { who: 'them', text: 'Hey! How are you doing today?' },
-  { who: 'you', text: 'Main theek hoon, tum sunao?' },
+  { who: 'you', text: 'I am doing well, how about you?' },
   { who: 'them', text: 'I am great — ready for tonight’s plan?' },
-  { who: 'you', text: 'Haan bilkul, bas pahunchta hoon.' },
+  { who: 'you', text: 'Yes absolutely, I am on my way.' },
   { who: 'them', text: 'Perfect, see you in twenty minutes!' },
 ]
 
 const CALL_LOG_SEED = []
 
+/* test friend so blacklist / delete can be tried safely */
+const TEST_FRIEND = { name: 'Test Friend', username: 'tester', speaks: 'English' }
+
+/* detect the incoming message language from its script */
+const detectLang = (text) => {
+  const s = String(text || '')
+  if (/[\u0600-\u06FF]/.test(s)) return 'Urdu'
+  if (/[\u0900-\u097F]/.test(s)) return 'Hindi'
+  if (/[\u3040-\u30FF]/.test(s)) return 'Japanese'
+  if (/[\u4E00-\u9FFF]/.test(s)) return 'Chinese'
+  if (/[\uAC00-\uD7AF]/.test(s)) return 'Korean'
+  if (/[\u0400-\u04FF]/.test(s)) return 'Russian'
+  if (/[\u0E00-\u0E7F]/.test(s)) return 'Turkish'
+  return 'English'
+}
+
+
 const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 const now = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 const initials = (name) => name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()
 
-/* per-chat translation setup — main type / unhe milega / wo type / mujhe milega */
+/* per-chat translation setup — my language / what they get / their language / what I get */
 const makePrefs = (contact) => ({
   myType: 'Urdu',
   theirRead: 'English',
@@ -52,15 +72,137 @@ const makePrefs = (contact) => ({
   enabled: true,
 })
 
-const LANG_COLORS = {
-  English: '#53bdeb', Urdu: '#10b981', Hindi: '#f97316', Spanish: '#f59e0b', French: '#8b5cf6',
-  Arabic: '#22c55e', Japanese: '#ec4899', German: '#a78bfa', Chinese: '#ef4444',
-  Portuguese: '#84cc16', Russian: '#06b6d4', Turkish: '#a855f7', Korean: '#6366f1', Italian: '#eab308',
+/* ── backend owner key: same key meetings use (email), else a stable guest id ── */
+const storedUser = () => {
+  try { return JSON.parse(localStorage.getItem('vc_user') || 'null') || {} } catch { return {} }
 }
-const langColor = (l) => LANG_COLORS[l] || '#00a884'
+const storedDisplayName = () => {
+  try {
+    return String(localStorage.getItem('vc_display_name') || storedUser()?.name || storedUser()?.username || '').trim()
+  } catch { return '' }
+}
+const ownerKeyForChat = () => {
+  const user = storedUser()
+  let email = String(user?.email || '').toLowerCase().trim()
+  if (!email) {
+    try { email = String(localStorage.getItem('vc_last_email') || '').toLowerCase().trim() } catch { /* noop */ }
+  }
+  if (email) return email
+  try {
+    let id = localStorage.getItem('vc_chat_owner')
+    if (!id) {
+      id = `guest-${Math.random().toString(36).slice(2, 10)}`
+      localStorage.setItem('vc_chat_owner', id)
+    }
+    return id
+  } catch { return 'guest' }
+}
+
+/* ── backend ⇄ UI shapes ── */
+const toRemoteContact = (c) => ({
+  contactId: String(c.id),
+  name: c.name || '',
+  username: c.username || '',
+  speaks: c.speaks || 'English',
+  online: c.online !== false,
+  blocked: !!c.blocked,
+  unread: c.unread || 0,
+  last: c.last || '',
+  time: c.time || '',
+  bg: c.bg || '',
+})
+const toUiContact = (c, index) => ({
+  id: /^\d+$/.test(String(c.contactId)) ? Number(c.contactId) : String(c.contactId),
+  name: c.name || 'Friend',
+  username: c.username || '',
+  speaks: c.speaks || 'English',
+  online: c.online !== false,
+  blocked: !!c.blocked,
+  unread: c.unread || 0,
+  /* purana tester hint text row me na dikhe */
+  last: String(c.username || '').toLowerCase() === 'tester' && String(c.last || '').includes('⋮ menu')
+    ? 'Test chat'
+    : (c.last || ''),
+  time: c.lastTime || '',
+  bg: c.bg || GRADS[index % GRADS.length],
+})
+const toRemoteThread = (list = []) => list.map((m) => ({
+  id: String(m.id ?? ''),
+  me: !!m.me,
+  system: !!m.system,
+  name: m.name || '',
+  text: m.text || '',
+  caption: m.caption || '',
+  original: m.original || '',
+  translated: m.translated || '',
+  time: m.time || '',
+  read: !!m.read,
+  voice: !!m.voice,
+  secs: m.secs || 0,
+  transcript: m.transcript || '',
+  image: typeof m.image === 'string' && m.image.startsWith('data:') ? m.image : '',
+  doc: m.doc || null,
+}))
+const toUiThread = (list = []) => (list || [])
+  /* remove the old seeded-tester notice (it mentioned the "right side ⋮ menu") */
+  .filter((m) => !(m?.system && String(m.text || '').includes('right side ⋮ menu')))
+  .map((m) => {
+    const id = /^\d+$/.test(String(m.msgId)) ? Number(m.msgId) : (m.msgId || `m-${Math.random().toString(36).slice(2, 8)}`)
+    const out = { id, me: !!m.me, time: m.time || '', read: !!m.read }
+    if (m.system) { out.system = true; out.text = m.text || ''; return out }
+    if (m.name) out.name = m.name
+    if (m.text) out.text = m.text
+    if (m.caption) out.caption = m.caption
+    if (m.original) { out.original = m.original; out.translated = m.translated || m.original }
+    if (m.voice) {
+      out.voice = true
+      out.secs = m.secs || 0
+      if (m.transcript) out.transcript = m.transcript
+    }
+    if (m.image) out.image = m.image
+    if (m.docName) out.doc = { name: m.docName, size: m.docSize || '' }
+    return out
+  })
+const toRemoteCall = (l) => ({
+  id: String(l.id ?? ''),
+  contactId: String(l.contactId || ''),
+  name: l.name || '',
+  mode: l.mode === 'video' ? 'video' : 'voice',
+  type: ['outgoing', 'incoming', 'missed'].includes(l.type) ? l.type : 'outgoing',
+  duration: l.duration || '00:00',
+  durationSecs: l.durationSecs || 0,
+  startedAt: l.startedAt || new Date().toISOString(),
+  endedAt: l.endedAt || new Date().toISOString(),
+})
+const toUiCall = (l) => {
+  const startedAt = l.startedAt || ''
+  const when = startedAt ? new Date(startedAt) : null
+  return {
+    id: l.callId ? (/^\d+$/.test(String(l.callId)) ? Number(l.callId) : l.callId) : Date.now(),
+    contactId: l.contactId || '',
+    name: l.name || 'Unknown',
+    mode: l.mode === 'video' ? 'video' : 'voice',
+    type: ['outgoing', 'incoming', 'missed'].includes(l.type) ? l.type : 'outgoing',
+    duration: l.duration || '00:00',
+    durationSecs: l.durationSecs || 0,
+    startedAt,
+    endedAt: l.endedAt || '',
+    time: when && !Number.isNaN(when.getTime())
+      ? when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      : '',
+  }
+}
+const callDayLabel = (l) => {
+  const when = l.startedAt ? new Date(l.startedAt) : null
+  if (!when || Number.isNaN(when.getTime())) return ''
+  return when.toDateString() === new Date().toDateString()
+    ? ''
+    : when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+}
+
 
 /* ── WhatsApp-style private chat + Voice Converter calling ── */
-export default function CallPage() {
+export default function CallPage({ onOpenPricing }) {
   const [tab, setTab] = useState('chats')
   const [query, setQuery] = useState('')
   const [contacts, setContacts] = useState([])
@@ -68,6 +210,9 @@ export default function CallPage() {
   const [chats, setChats] = useState({})
   const [draft, setDraft] = useState('')
   const [showOriginal, setShowOriginal] = useState({})
+  /* lines translated according to their chosen language */
+  const [translations, setTranslations] = useState({})
+  const translatingRef = useRef(new Set())
   const [typing, setTyping] = useState(false)
   const [playingId, setPlayingId] = useState(null)
   const [recording, setRecording] = useState(false)
@@ -93,7 +238,35 @@ export default function CallPage() {
   const [nameModalOpen, setNameModalOpen] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
   const [requests, setRequests] = useState([])
-  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [confirmAction, setConfirmAction] = useState(null)
+  /* plan limits — free: 4 friends and no calls (backend se aata hai) */
+  const [planInfo, setPlanInfo] = useState({ plan: 'free', contacts: 4, calls: false })
+  const [planLock, setPlanLock] = useState('')
+  const [planToast, setPlanToast] = useState('')
+  const planToastTimer = useRef(null)
+  const showPlanLock = (message) => {
+    /* seedha subscription page — modal/message nahi */
+    if (onOpenPricing) {
+      setPlanLock('')
+      setPlanToast('')
+      onOpenPricing()
+      return
+    }
+    setPlanLock(message)
+    setPlanToast(message)
+    if (planToastTimer.current) clearTimeout(planToastTimer.current)
+    planToastTimer.current = setTimeout(() => setPlanToast(''), 6000)
+  }
+
+  /* ── chat page profile + backend sync ── */
+  const ownerKeyRef = useRef(ownerKeyForChat())
+  const [profileName, setProfileName] = useState(() => storedDisplayName() || 'You')
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [profileNameDraft, setProfileNameDraft] = useState('')
+  const [profileUsernameDraft, setProfileUsernameDraft] = useState('')
+  const [remoteReady, setRemoteReady] = useState(false)
+  const saveTimer = useRef(null)
+
   const fileRef = useRef(null)
   const listRef = useRef(null)
   const replyTimer = useRef(null)
@@ -117,6 +290,29 @@ export default function CallPage() {
   const active = contacts.find((c) => c.id === activeId) || null
   const messages = active ? (chats[active.id] || []) : []
   const filteredContacts = contacts.filter((c) => `${c.name} ${c.speaks}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const hasTestFriend = contacts.some((c) => String(c.username || '').toLowerCase() === TEST_FRIEND.username)
+  const filteredLogs = logs.filter((l) => {
+    const q = query.trim().toLowerCase()
+    if (!q) return true
+    return `${l.name} ${l.type} ${l.mode}`.toLowerCase().includes(q)
+  })
+  const contactForLog = (l) => contacts.find((c) => String(c.id) === String(l.contactId))
+    || contacts.find((c) => c.name === l.name)
+    || null
+
+  /* single-message delete payload (hover trash button + right-click) */
+  const messageDeleteAction = (m) => ({
+    type: 'message',
+    contact: active,
+    messageId: m.id,
+    text: (m.text
+      || m.original
+      || m.caption
+      || (m.voice ? 'Voice note' : '')
+      || (m.doc ? m.doc.name : '')
+      || 'Message').slice(0, 90),
+  })
+
   const pref = active ? (prefs[active.id] || makePrefs(active)) : null
   const setPref = (key, value) => {
     if (!active) return
@@ -156,6 +352,37 @@ export default function CallPage() {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
   }, [messages.length, typing, activeId, stage])
 
+  /* ── every incoming message is translated into my chosen language (source auto-detected) ── */
+  useEffect(() => {
+    if (!active || !pref?.enabled) return undefined
+    const target = pref.myRead
+    const list = (chats[active.id] || []).slice(-12)
+    let cancelled = false
+    const timer = setTimeout(() => {
+      list.forEach(async (m) => {
+        if (m.me || m.system || !m.original) return
+        const source = detectLang(m.original)
+        if (!source || source === target) return
+        const key = `${m.id}:${source}:${target}`
+        if (translations[key] || translatingRef.current.has(key)) return
+        translatingRef.current.add(key)
+        const out = await translateMeetingText(m.original, source, target)
+        translatingRef.current.delete(key)
+        if (cancelled || !out) return
+        setTranslations((prev) => ({ ...prev, [key]: out }))
+      })
+    }, 450)
+    return () => { cancelled = true; clearTimeout(timer) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active?.id, pref?.enabled, pref?.myRead, messages.length])
+
+  /* translation of their message into my language */
+  const translationFor = (m) => {
+    const target = pref?.myRead
+    if (!m?.original || !target) return ''
+    return translations[`${m.id}:${detectLang(m.original)}:${target}`] || ''
+  }
+
   /* camera attach */
   useEffect(() => {
     if (camOn && videoRef.current && camStreamRef.current) {
@@ -170,7 +397,7 @@ export default function CallPage() {
     camStreamRef.current?.getTracks().forEach((t) => t.stop())
   }, [])
 
-  /* pehli baar page enter pe username setup kholo */
+  /* open the username setup the first time the page is opened */
   useEffect(() => {
     if (!username) {
       setNameModalOpen(true)
@@ -178,6 +405,135 @@ export default function CallPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  /* ── plan limits: 4 free friends, calls need a subscription ── */
+  useEffect(() => {
+    let cancelled = false
+    const token = (() => { try { return localStorage.getItem('vc_token') || '' } catch { return '' } })()
+    apiClient.get('/api/billing', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      .then(({ data }) => {
+        if (cancelled || !data) return
+        const limits = data.limits || {}
+        setPlanInfo({
+          plan: data.plan || 'free',
+          contacts: Number(limits.contacts || 4),
+          calls: limits.calls === true,
+        })
+      })
+      .catch(() => { /* guest → free limits */ })
+    return () => { cancelled = true }
+  }, [])
+
+  /* ── test friend (for block / delete testing) ── */
+  const createTestFriend = () => {
+    if (contacts.length >= planInfo.contacts) {
+      showPlanLock(`The ${planInfo.plan.toUpperCase()} plan allows ${planInfo.contacts} friends. A subscription is required to add more friends.`)
+      return null
+    }
+    const id = Date.now()
+    const person = {
+      id,
+      name: TEST_FRIEND.name,
+      username: TEST_FRIEND.username,
+      speaks: TEST_FRIEND.speaks,
+      online: false,
+      blocked: false,
+      unread: 0,
+      last: 'Test chat',
+      time: now(),
+      bg: GRADS[0],
+    }
+    setContacts((prev) => (prev.some((c) => String(c.username || '').toLowerCase() === TEST_FRIEND.username)
+      ? prev
+      : [person, ...prev]))
+    /* no welcome/system message — the chat starts completely clean */
+    setChats((prev) => (prev[id] ? prev : { ...prev, [id]: [] }))
+    setPrefs((prev) => (prev[id] ? prev : { ...prev, [id]: makePrefs(person) }))
+    setActiveId(id)
+    setMobileChat(true)
+    showToast('Test friend added — use the ⋮ menu to block or delete')
+    return person
+  }
+
+  /* if the list is empty, seed the tester */
+  const seedTestFriend = () => createTestFriend()
+
+  /* sidebar button — add / open the tester at any time */
+  const openTestFriend = () => {
+    const existing = contacts.find((c) => String(c.username || '').toLowerCase() === TEST_FRIEND.username)
+    if (existing) {
+      setActiveId(existing.id)
+      setMobileChat(true)
+      setMenuOpen(false)
+      showToast('Test Friend already added ✓')
+      return
+    }
+    createTestFriend()
+  }
+
+  /* ── load profile, friends, chats and call log from the backend ── */
+  useEffect(() => {
+    let alive = true
+    const hydrate = (data) => {
+      if (!alive || !data) return
+      if (data.profile?.name) setProfileName(data.profile.name)
+      if (data.profile?.username) setUsername((prev) => prev || data.profile.username)
+      if (Array.isArray(data.contacts)) setContacts(data.contacts.map(toUiContact))
+      if (data.threads && typeof data.threads === 'object') {
+        const nextChats = {}
+        Object.entries(data.threads).forEach(([key, list]) => {
+          const id = /^\d+$/.test(key) ? Number(key) : key
+          nextChats[id] = toUiThread(list)
+        })
+        setChats(nextChats)
+      }
+      if (data.prefs && typeof data.prefs === 'object') setPrefs(data.prefs)
+      if (Array.isArray(data.calls)) setLogs(data.calls.map(toUiCall))
+    }
+    const load = async () => {
+      let hadContacts = false
+      try {
+        const { data } = await apiClient.get('/api/chat', { params: { ownerKey: ownerKeyRef.current } })
+        hadContacts = Array.isArray(data?.contacts) && data.contacts.length > 0
+        hydrate(data)
+      } catch {
+        /* backend down → keep whatever is saved on this device */
+        try {
+          const cached = JSON.parse(localStorage.getItem('vc_call_state') || 'null')
+          hadContacts = Array.isArray(cached?.contacts) && cached.contacts.length > 0
+          hydrate(cached)
+        } catch { /* noop */ }
+      } finally {
+        if (alive) {
+          setRemoteReady(true)
+          if (!hadContacts) seedTestFriend()
+        }
+      }
+    }
+    load()
+    return () => { alive = false }
+  }, [])
+
+  /* ── save profile, friends, chats and call log (backend + device cache) ── */
+  useEffect(() => {
+    if (!remoteReady) return undefined
+    const payload = {
+      ownerKey: ownerKeyRef.current,
+      profile: { name: profileName, username },
+      contacts: contacts.map(toRemoteContact),
+      threads: Object.fromEntries(Object.entries(chats).map(([id, list]) => [String(id), toRemoteThread(list)])),
+      prefs,
+      calls: logs.slice(0, 120).map(toRemoteCall),
+    }
+    try { localStorage.setItem('vc_call_state', JSON.stringify(payload)) } catch { /* storage full */ }
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => {
+      apiClient.put('/api/chat', payload).catch(() => { /* retry on next change */ })
+    }, 600)
+    /* no cleanup on purpose: the pending save must still run if the user leaves the page */
+    return undefined
+  }, [remoteReady, profileName, username, contacts, chats, prefs, logs])
+
 
   const openChat = (id) => {
     setActiveId(id)
@@ -193,6 +549,8 @@ export default function CallPage() {
   const push = (id, msg) => setChats((prev) => ({ ...prev, [id]: [...(prev[id] || []), msg] }))
 
   const send = () => {
+    if (!active) return
+    if (active.blocked) { showToast('This contact is blacklisted — unblock them first'); return }
     if (!draft.trim() && !attachment) return
     const msg = attachment
       ? (attachment.kind === 'image'
@@ -218,17 +576,21 @@ export default function CallPage() {
     const f = e.target.files?.[0]
     e.target.value = ''
     if (!f) return
+    const size = f.size > 1e6 ? `${(f.size / 1e6).toFixed(1)} MB` : `${Math.round(f.size / 1024)} KB`
     const isImg = f.type.startsWith('image/')
-    setAttachment({
-      kind: isImg ? 'image' : 'doc',
-      name: f.name,
-      size: f.size > 1e6 ? `${(f.size / 1e6).toFixed(1)} MB` : `${Math.round(f.size / 1024)} KB`,
-      url: isImg ? URL.createObjectURL(f) : null,
-    })
+    /* small images become data URLs so they survive a reload / backend sync */
+    if (isImg && f.size <= 900000) {
+      const reader = new FileReader()
+      reader.onload = () => setAttachment({ kind: 'image', name: f.name, size, url: String(reader.result || '') })
+      reader.readAsDataURL(f)
+      return
+    }
+    if (isImg) showToast('Large image — shown only in this session')
+    setAttachment({ kind: isImg ? 'image' : 'doc', name: f.name, size, url: isImg ? URL.createObjectURL(f) : null })
   }
 
   const stopRecording = () => {
-    if (recSecs < 1) { setRecording(false); setRecSecs(0); return }
+    if (!active || active.blocked || recSecs < 1) { setRecording(false); setRecSecs(0); return }
     const secs = recSecs
     setRecording(false)
     setRecSecs(0)
@@ -236,7 +598,7 @@ export default function CallPage() {
     setContacts((prev) => prev.map((c) => (c.id === active.id ? { ...c, last: '🎙️ Voice note', time: now() } : c)))
     setTyping(true)
     replyTimer.current = setTimeout(() => {
-      push(active.id, { id: Date.now() + 1, me: false, original: 'ठीक है, सुन लिया।', translated: 'Theek hai, sun liya.', time: now() })
+      push(active.id, { id: Date.now() + 1, me: false, original: 'ठीक है, सुन लिया।', translated: 'Okay, got it.', time: now() })
       setTyping(false)
     }, 1300)
   }
@@ -244,14 +606,32 @@ export default function CallPage() {
   const insertEmoji = (e) => { setDraft((d) => d + e); setEmojiOpen(false) }
 
   const clearChat = () => {
-    setChats((prev) => ({ ...prev, [active.id]: [] }))
+    if (!active) return
+    clearChatFor(active.id)
     setMenuOpen(false)
     showToast('Chat cleared')
   }
 
-  const confirmDelete = () => {
-    const target = deleteTarget
+  /* ── delete chat (WhatsApp style: messages only, friend stays) ── */
+  const clearChatFor = (contactId) => {
+    if (contactId === undefined || contactId === null) return
+    setChats((prev) => ({ ...prev, [contactId]: [] }))
+    setContacts((prev) => prev.map((c) => (c.id === contactId
+      ? { ...c, last: 'Chat deleted', time: now(), unread: 0 }
+      : c)))
+  }
+
+  /* ── delete a friend completely (contact + chat + translation prefs) ── */
+  const removeFriend = (target) => {
     if (!target) return
+    /* never leave a call running with someone we just deleted */
+    if (stage === 'lock' || stage === 'live') {
+      if (callContact && String(callContact.id) === String(target.id)) {
+        stopCamera()
+        setStage('chat')
+        setCallContact(null)
+      }
+    }
     const left = contacts.filter((c) => c.id !== target.id)
     setContacts(left)
     setChats((prev) => {
@@ -270,18 +650,113 @@ export default function CallPage() {
     }
     setTransModalOpen(false)
     setMenuOpen(false)
-    setDeleteTarget(null)
+    setConfirmAction(null)
     showToast(`${target.name} deleted`)
+  }
+
+  const deleteAllChats = () => {
+    stopCamera()
+    setStage('chat')
+    setCallContact(null)
+    setContacts([])
+    setChats({})
+    setPrefs({})
+    setLogs([])
+    setActiveId(null)
+    setMobileChat(false)
+    setTransModalOpen(false)
+    setMenuOpen(false)
+    showToast('All chats deleted')
+  }
+
+  /* ── chat page settings (profile name, user link, data controls) ── */
+  const openChatSettings = () => {
+    setProfileNameDraft(profileName)
+    setProfileUsernameDraft(username)
+    setProfileOpen(true)
+  }
+
+  const saveChatProfile = () => {
+    const name = profileNameDraft.trim().slice(0, 40)
+    const uname = profileUsernameDraft.trim().replace(/^@/, '').replace(/[^a-zA-Z0-9._-]/g, '').toLowerCase()
+    if (!name) { showToast('Enter a profile name'); return }
+    if (uname && uname.length < 3) { showToast('Username must be at least 3 characters'); return }
+    setProfileName(name)
+    setUsername(uname)
+    try {
+      localStorage.setItem('vc_display_name', name)
+      if (uname) localStorage.setItem('vc_username', uname)
+    } catch { /* noop */ }
+    setProfileOpen(false)
+    showToast('Profile saved ✓')
+  }
+
+  /* ── block / unblock a friend ── */
+  const toggleBlock = (contact) => {
+    if (!contact) return
+    const blocked = !contact.blocked
+    setContacts((prev) => prev.map((c) => (c.id === contact.id ? { ...c, blocked } : c)))
+    setMenuOpen(false)
+    showToast(blocked
+      ? `${contact.name} has been blacklisted — chat is disabled`
+      : `${contact.name} has been unblocked`)
+  }
+
+  /* ── modern confirm dialog for delete actions ── */
+  const openConfirm = (action) => {
+    setMenuOpen(false)
+    setConfirmAction(action)
+  }
+
+  const runConfirmAction = () => {
+    const action = confirmAction
+    setConfirmAction(null)
+    if (!action) return
+    if (action.type === 'chat' && action.contact) {
+      clearChatFor(action.contact.id)
+      showToast('Chat deleted')
+      return
+    }
+    if (action.type === 'friend' && action.contact) {
+      removeFriend(action.contact)
+      return
+    }
+    if (action.type === 'all') {
+      deleteAllChats()
+      return
+    }
+    if (action.type === 'calls') {
+      setLogs([])
+      showToast('Call log cleared')
+      return
+    }
+    if (action.type === 'message' && action.contact && action.messageId !== undefined) {
+      const cid = action.contact.id
+      setChats((prev) => ({
+        ...prev,
+        [cid]: (prev[cid] || []).filter((m) => String(m.id) !== String(action.messageId)),
+      }))
+      if (playingId === action.messageId) setPlayingId(null)
+      showToast('Only this message was deleted — the rest of the chat is safe')
+    }
   }
 
   /* ── Discord-style add friend / requests ── */
   const openAdd = () => {
+    if (contacts.length >= planInfo.contacts) {
+      showPlanLock(`The ${planInfo.plan.toUpperCase()} plan allows ${planInfo.contacts} friends. A subscription is required to add more friends.`)
+      return
+    }
     setFriendStatus('')
     setNewChatOpen(true)
   }
 
   const addFriendAsContact = (name, bg) => {
     if (contacts.some((c) => c.name.toLowerCase() === name.toLowerCase())) return
+    if (contacts.length >= planInfo.contacts) {
+      showPlanLock(`The ${planInfo.plan.toUpperCase()} plan allows ${planInfo.contacts} friends. A subscription is required to add more friends.`)
+      return
+    }
     const id = Date.now()
     const person = {
       id, name, speaks: 'English', online: true, unread: 0,
@@ -298,7 +773,7 @@ export default function CallPage() {
   const sendFriendRequest = (rawOverride) => {
     const source = rawOverride !== undefined ? rawOverride : friendInput
     const raw = String(source).trim().replace(/^@/, '')
-    if (!raw) { setFriendStatus('Username likho'); return }
+    if (!raw) { setFriendStatus('Enter a username'); return }
     const name = raw.replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
     const req = { id: Date.now(), name, username: raw, direction: 'out', bg: GRADS[Date.now() % GRADS.length] }
     setRequests((prev) => [req, ...prev])
@@ -314,7 +789,7 @@ export default function CallPage() {
 
   const saveUsername = () => {
     const clean = nameDraft.trim().replace(/^@/, '').replace(/[^a-zA-Z0-9._-]/g, '').toLowerCase()
-    if (clean.length < 3) { showToast('Username kam se kam 3 characters ka ho'); return }
+    if (clean.length < 3) { showToast('Username must be at least 3 characters'); return }
     setUsername(clean)
     try { localStorage.setItem('vc_username', clean) } catch { /* noop */ }
     setNameModalOpen(false)
@@ -347,12 +822,16 @@ export default function CallPage() {
 
   const addFromLink = () => {
     const uname = parseInvite(linkInput)
-    if (!uname) { setFriendStatus('Link ya username paste karo'); return }
+    if (!uname) { setFriendStatus('Paste a link or username'); return }
     sendFriendRequest(uname)
     setLinkInput('')
   }
 
   const acceptRequest = (r) => {
+    if (contacts.length >= planInfo.contacts) {
+      showPlanLock(`The ${planInfo.plan.toUpperCase()} plan allows ${planInfo.contacts} friends. A subscription is required to add more friends.`)
+      return
+    }
     setRequests((prev) => prev.filter((x) => x.id !== r.id))
     addFriendAsContact(r.name, r.bg)
     showToast(`${r.name} added as friend`)
@@ -367,12 +846,12 @@ export default function CallPage() {
 
   /* ── calls ── */
   const ensureCamera = async () => {
-    if (!navigator.mediaDevices?.getUserMedia) { showToast('Camera support nahi hai'); return false }
+    if (!navigator.mediaDevices?.getUserMedia) { showToast('Camera is not supported'); return false }
     try {
       camStreamRef.current = await navigator.mediaDevices.getUserMedia({ video: true })
       return true
     } catch {
-      showToast('Camera permission nahi mili — voice call chalegi')
+      showToast('Camera permission denied — voice call will continue')
       return false
     }
   }
@@ -384,7 +863,11 @@ export default function CallPage() {
   }
 
   const openCall = (mode, person = active) => {
-    if (!person) { showToast('Pehle koi friend add karo'); return }
+    if (!planInfo.calls) {
+      showPlanLock(`Phone and video calls are not included in the ${planInfo.plan.toUpperCase()} plan. Subscribe first to start a call.`)
+      return
+    }
+    if (!person) { showToast('Add a friend first'); return }
     setCallContact(person)
     setCallMode(mode)
     setSpeakLang('Hindi')
@@ -396,6 +879,11 @@ export default function CallPage() {
   }
 
   const startCall = async () => {
+    if (!planInfo.calls) {
+      showPlanLock(`Phone and video calls are not included in the ${planInfo.plan.toUpperCase()} plan. Subscribe first to start a call.`)
+      setStage('chat')
+      return
+    }
     setSeconds(0)
     setCaptions([])
     capIdx.current = 0
@@ -407,15 +895,35 @@ export default function CallPage() {
   }
 
   const endCall = () => {
+    const person = callContact
+    const duration = fmt(seconds)
     const entry = {
-      id: Date.now(), name: callContact.name, mode: callMode, type: 'outgoing',
+      id: Date.now(),
+      contactId: person ? String(person.id) : '',
+      name: person?.name || 'Unknown',
+      mode: callMode,
+      type: 'outgoing',
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      duration: fmt(seconds),
+      duration,
+      durationSecs: seconds,
+      startedAt: new Date(Date.now() - seconds * 1000).toISOString(),
+      endedAt: new Date().toISOString(),
     }
-    setLogs((prev) => [entry, ...prev])
+    setLogs((prev) => [entry, ...prev].slice(0, 120))
+    if (person) {
+      push(person.id, {
+        id: Date.now() + 2,
+        system: true,
+        text: `${callMode === 'video' ? 'Video' : 'Voice'} call · ${duration}`,
+        time: now(),
+      })
+      setContacts((prev) => prev.map((c) => (c.id === person.id
+        ? { ...c, last: `${callMode === 'video' ? 'Video' : 'Voice'} call`, time: now() }
+        : c)))
+    }
     stopCamera()
     setStage('chat')
-    showToast(`Call ended · ${fmt(seconds)}`)
+    showToast(`Call ended · ${duration}`)
   }
 
   const toggleVideo = async () => {
@@ -431,6 +939,38 @@ export default function CallPage() {
 
   return (
     <div className="call-root">
+      {planToast && (
+        <div className="call-plan-toast" role="status">
+          <Crown size={13} /> {planToast}
+        </div>
+      )}
+
+      {planLock && (
+        <div className="call-plan-lock" role="dialog" aria-modal="true" aria-label="Subscription required">
+          <div className="call-plan-lock-card">
+            <span className="call-plan-lock-icon"><Lock size={18} /></span>
+            <span className="call-plan-lock-kicker"><Crown size={11} /> {planInfo.plan.toUpperCase()} plan limit</span>
+            <h3>Subscribe first</h3>
+            <p>{planLock}</p>
+            <ul className="call-plan-lock-list">
+              <li><strong>Pro · $12</strong> — 100 friends · calls included</li>
+              <li><strong>Team · $29</strong> — 500 friends · calls included</li>
+            </ul>
+            <div className="call-plan-lock-actions">
+              {onOpenPricing && (
+                <button
+                  type="button"
+                  className="call-plan-buy"
+                  onClick={() => { setPlanLock(''); onOpenPricing() }}
+                >
+                  <Crown size={14} /> Buy subscription
+                </button>
+              )}
+              <button type="button" className="call-plan-close" onClick={() => setPlanLock('')}>Not now</button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Discord-style left rail */}
       <nav className="call-rail">
         <button
@@ -443,6 +983,9 @@ export default function CallPage() {
         </button>
         <button className="call-rail-add" title="Add friend" onClick={openAdd}>
           <Plus size={22} />
+        </button>
+        <button className="call-rail-btn call-rail-settings" title="Chat settings" onClick={openChatSettings}>
+          <Settings size={19} />
         </button>
       </nav>
 
@@ -466,6 +1009,24 @@ export default function CallPage() {
           {query && <button type="button" onClick={() => setQuery('')} aria-label="Clear"><X size={13} /></button>}
         </label>
 
+        <div className={`call-plan-banner ${planInfo.plan}`}>
+          <span>
+            <Crown size={12} /> {planInfo.plan.toUpperCase()} plan · {contacts.length}/{planInfo.contacts} friends · {planInfo.calls ? 'calls included' : 'calls locked'}
+          </span>
+          {planInfo.plan === 'free' && onOpenPricing && (
+            <button type="button" onClick={onOpenPricing}>
+              <Crown size={11} /> Buy subscription
+            </button>
+          )}
+        </div>
+
+        {tab === 'chats' && (
+          <button type="button" className="call-testfriend-quick" onClick={openTestFriend}>
+            <UserPlus size={14} />
+            {hasTestFriend ? 'Open Test Friend (@tester)' : 'Add Test Friend (@tester)'}
+          </button>
+        )}
+
         {tab === 'chats' ? (
           <div className="call-list">
             {filteredContacts.map((c) => (
@@ -483,7 +1044,10 @@ export default function CallPage() {
                 </span>
                 <span className="call-item-main">
                   <span className="call-item-top">
-                    <span className="call-item-name">{c.name}</span>
+                    <span className="call-item-name">
+                      {c.name}
+                      {c.blocked && <em className="call-item-blocked"><Ban size={10} /> blocked</em>}
+                    </span>
                     <span className="call-item-time">{c.time}</span>
                   </span>
                   <span className="call-item-sub">
@@ -491,25 +1055,26 @@ export default function CallPage() {
                     {c.unread > 0 && <span className="call-unread">{c.unread}</span>}
                   </span>
                 </span>
-                <button
-                  className="call-item-del"
-                  title="Delete chat"
-                  onClick={(e) => { e.stopPropagation(); setDeleteTarget(c) }}
-                >
-                  <Trash2 size={14} />
-                </button>
               </div>
             ))}
             {filteredContacts.length === 0 && (
               <div className="call-list-empty">
                 <span className="call-list-empty-icon"><Users size={22} /></span>
-                <p>{contacts.length === 0 ? 'Abhi koi friend nahi — ＋ button se add karo.' : 'Koi contact nahi mila'}</p>
+                <p>{contacts.length === 0 ? 'No friends yet — add one with the ＋ button.' : 'No contacts found'}</p>
               </div>
             )}
           </div>
         ) : (
           <div className="call-list">
-            {logs.map((l) => (
+            <div className="call-log-head">
+              <span>Call log · {filteredLogs.length}</span>
+              {logs.length > 0 && (
+                <button type="button" onClick={() => openConfirm({ type: 'calls' })}>
+                  Clear
+                </button>
+              )}
+            </div>
+            {filteredLogs.map((l) => (
               <div key={l.id} className="call-item call-log-item">
                 <span className={`call-log-icon ${l.type}`}>
                   {l.type === 'missed' ? <PhoneMissed size={16} /> : l.type === 'incoming' ? <PhoneIncoming size={16} /> : <PhoneOutgoing size={16} />}
@@ -517,7 +1082,7 @@ export default function CallPage() {
                 <span className="call-item-main">
                   <span className="call-item-top">
                     <span className="call-item-name">{l.name}</span>
-                    <span className="call-item-time">{l.time}</span>
+                    <span className="call-item-time">{callDayLabel(l) || l.time}</span>
                   </span>
                   <span className="call-item-sub">
                     <span className="call-item-last">
@@ -529,18 +1094,31 @@ export default function CallPage() {
                 <span className="call-log-actions">
                   <button
                     className="call-icon-btn" title="Voice call"
-                    onClick={() => openCall('voice', contacts.find((c) => c.name === l.name) || active)}
+                    disabled={!contactForLog(l)}
+                    onClick={() => openCall('voice', contactForLog(l))}
                   ><Phone size={15} /></button>
                   <button
                     className="call-icon-btn" title="Video call"
-                    onClick={() => openCall('video', contacts.find((c) => c.name === l.name) || active)}
+                    disabled={!contactForLog(l)}
+                    onClick={() => openCall('video', contactForLog(l))}
                   ><Video size={15} /></button>
                 </span>
               </div>
             ))}
-            {logs.length === 0 && <p className="call-empty">Abhi koi call nahi</p>}
+            {filteredLogs.length === 0 && (
+              <p className="call-empty">{logs.length === 0 ? 'No calls yet' : 'No calls found'}</p>
+            )}
           </div>
         )}
+
+        <button className="call-userbar" type="button" onClick={openChatSettings} title="Chat settings">
+          <span className="call-userbar-ava">{initials(profileName || 'You')}</span>
+          <span className="call-userbar-info">
+            <strong>{profileName || 'You'}</strong>
+            <span>@{username || 'set username'}</span>
+          </span>
+          <Settings size={16} />
+        </button>
       </aside>
 
       {/* ── private chat ── */}
@@ -548,8 +1126,8 @@ export default function CallPage() {
         {!active ? (
           <div className="call-empty-chat">
             <span className="call-empty-chat-icon"><MessageSquare size={28} /></span>
-            <h3>Abhi koi chat nahi</h3>
-            <p>＋ button se naya friend add karo — username ya invite link se.</p>
+            <h3>No chats yet</h3>
+            <p>Add a new friend with the ＋ button — by username or invite link.</p>
           </div>
         ) : (
           <>
@@ -560,29 +1138,73 @@ export default function CallPage() {
             {active.online && <i className="call-online-dot" />}
           </span>
           <div className="call-chat-info">
-            <span className="call-chat-name">{active.name}</span>
-            <span className="call-chat-sub">{active.online ? 'online' : 'offline'} · speaks {active.speaks}</span>
+            <span className="call-chat-name">
+              {active.name}
+              {active.blocked && <em className="call-blocked-chip"><Ban size={10} /> blocked</em>}
+            </span>
+            <span className="call-chat-sub">
+              {active.blocked ? 'blacklisted — messages off' : active.online ? 'online' : 'offline'} · speaks {active.speaks}
+            </span>
           </div>
           <div className="call-chat-actions">
             <button className="call-icon-btn" title="Search in chat" onClick={() => { setChatSearchOpen((v) => !v); setChatSearch('') }}><Search size={18} /></button>
-            <button className="call-icon-btn" title="Voice call" onClick={() => openCall('voice')}><Phone size={18} /></button>
-            <button className="call-icon-btn" title="Video call" onClick={() => openCall('video')}><Video size={18} /></button>
-            <button className="call-icon-btn" title="More" onClick={() => setMenuOpen((v) => !v)}><MoreVertical size={18} /></button>
+            <button className="call-icon-btn" title="Voice call" disabled={active.blocked} onClick={() => openCall('voice')}><Phone size={18} /></button>
+            <button className="call-icon-btn" title="Video call" disabled={active.blocked} onClick={() => openCall('video')}><Video size={18} /></button>
+            <button
+              className={`call-icon-btn call-more-btn ${menuOpen ? 'on' : ''}`}
+              title="More options"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((v) => !v)}
+            ><MoreVertical size={18} /></button>
           </div>
 
           {menuOpen && (
             <>
               <div className="call-menu-backdrop" onClick={() => setMenuOpen(false)} />
-              <div className="call-chat-menu">
-                <button onClick={clearChat}><Trash2 size={15} /> Clear chat</button>
-                <button onClick={() => { setMenuOpen(false); showToast('Notifications muted') }}><BellOff size={15} /> Mute notifications</button>
-                <button onClick={() => { setMenuOpen(false); showToast(`Translating to ${active.speaks}`) }}><Languages size={15} /> Translation: {active.speaks}</button>
+              <div className="call-chat-menu" role="menu">
+                <div className="call-menu-head">
+                  <span className="call-menu-ava" style={{ background: active.bg }}>{initials(active.name)}</span>
+                  <span className="call-menu-who">
+                    <strong>{active.name}</strong>
+                    <em>@{active.username || 'friend'}{active.blocked ? ' · blacklisted' : ''}</em>
+                  </span>
+                </div>
+                <div className="call-menu-sep" />
+                <button
+                  type="button"
+                  className={active.blocked ? 'ok' : 'warn'}
+                  onClick={() => toggleBlock(active)}
+                >
+                  {active.blocked ? <ShieldCheck size={15} /> : <Ban size={15} />}
+                  {active.blocked ? 'Unblock contact' : 'Block (blacklist)'}
+                </button>
+                <button type="button" onClick={() => openConfirm({ type: 'chat', contact: active })}>
+                  <Trash2 size={15} /> Delete this chat
+                </button>
+                <button type="button" onClick={() => openConfirm({ type: 'friend', contact: active })}>
+                  <UserX size={15} /> Delete friend
+                </button>
+                <button type="button" className="danger" onClick={() => openConfirm({ type: 'all' })}>
+                  <Trash2 size={15} /> Delete all chats
+                </button>
+                <div className="call-menu-sep" />
+                <button type="button" onClick={clearChat}><Sparkles size={15} /> Clear this chat</button>
+                <button type="button" onClick={() => { setMenuOpen(false); setTransModalOpen(true) }}>
+                  <Languages size={15} /> Translation: {active.speaks}
+                </button>
+                <button type="button" onClick={() => { setMenuOpen(false); showToast('Notifications muted') }}>
+                  <BellOff size={15} /> Mute notifications
+                </button>
+                <button type="button" onClick={() => { setMenuOpen(false); openChatSettings() }}>
+                  <Settings size={15} /> Chat settings
+                </button>
               </div>
             </>
           )}
         </header>
 
-        {/* translation setup — chat ke start me */}
+        {/* translation setup — shown at the top of the chat */}
         <div className="call-tr">
           <div className="call-tr-top">
             <span className="call-tr-title"><Sparkles size={13} /> Live translation</span>
@@ -602,20 +1224,34 @@ export default function CallPage() {
           <div className="call-tr-flows">
             <div className="call-tr-flow">
               <span className="call-tr-ico you"><Mic size={12} /></span>
-              <span className="call-tr-k">Aap likhenge</span>
-              <span className="call-tr-pill" style={{ '--lc': langColor(pref.myType) }}>{pref.myType}</span>
+              <span className="call-tr-k">You write in</span>
+              <select
+                className="call-tr-select"
+                value={pref.myType}
+                onChange={(e) => setPref('myType', e.target.value)}
+                title="Choose your language"
+              >
+                {LANGS.map((l) => <option key={l} value={l}>{l}</option>)}
+              </select>
               <span className="call-tr-arrow">→</span>
-              <span className="call-tr-k">Unhe milega</span>
-              <span className="call-tr-pill" style={{ '--lc': langColor(pref.theirRead) }}>{pref.theirRead}</span>
+              <span className="call-tr-k">They get</span>
+              <span className="call-tr-pill auto">Auto · their language</span>
             </div>
 
             <div className="call-tr-flow">
               <span className="call-tr-ico them"><Languages size={12} /></span>
-              <span className="call-tr-k">Wo likhenge</span>
-              <span className="call-tr-pill" style={{ '--lc': langColor(pref.theirType) }}>{pref.theirType}</span>
+              <span className="call-tr-k">They write in</span>
+              <span className="call-tr-pill auto">Auto-detect</span>
               <span className="call-tr-arrow">→</span>
-              <span className="call-tr-k">Aapko milega</span>
-              <span className="call-tr-pill" style={{ '--lc': langColor(pref.myRead) }}>{pref.myRead}</span>
+              <span className="call-tr-k">I get</span>
+              <select
+                className="call-tr-select"
+                value={pref.myRead}
+                onChange={(e) => setPref('myRead', e.target.value)}
+                title="Language you want their messages in"
+              >
+                {LANGS.map((l) => <option key={l} value={l}>{l}</option>)}
+              </select>
             </div>
           </div>
         </div>
@@ -632,10 +1268,21 @@ export default function CallPage() {
         <div className="call-msgs" ref={listRef}>
           <div className="call-date">Today</div>
 
+          {visibleMessages.length === 0 && !typing && (
+            <div className="call-msgs-empty">
+              <MessageSquare size={18} />
+              <p>No messages yet — send the first message below.</p>
+            </div>
+          )}
+
           {visibleMessages.map((m) => m.system ? (
             <div key={m.id} className="call-system">{m.text}</div>
           ) : (
-            <div key={m.id} className={`call-msg ${m.me ? 'me' : 'them'}`}>
+            <div
+              key={m.id}
+              className={`call-msg ${m.me ? 'me' : 'them'}`}
+              onContextMenu={(e) => { e.preventDefault(); openConfirm(messageDeleteAction(m)) }}
+            >
               {m.image && (
                 <>
                   <img src={m.image} alt={m.name || 'attachment'} className="call-msg-img" />
@@ -673,7 +1320,7 @@ export default function CallPage() {
               {m.original !== undefined && (
                 <>
                   <p className="call-msg-text">
-                    {pref.enabled ? (showOriginal[m.id] ? m.original : (m.translated || m.original)) : m.original}
+                    {pref.enabled ? (showOriginal[m.id] ? m.original : (translationFor(m) || m.translated || m.original)) : m.original}
                   </p>
                   {pref.enabled && (
                     <button
@@ -681,7 +1328,7 @@ export default function CallPage() {
                       onClick={() => setShowOriginal((s) => ({ ...s, [m.id]: !s[m.id] }))}
                     >
                       <Languages size={11} />
-                      {showOriginal[m.id] ? `Show translated (${pref.myRead})` : `Show original (${pref.theirType})`}
+                      {showOriginal[m.id] ? `Show translated (${pref.myRead})` : `Show original (${detectLang(m.original)})`}
                     </button>
                   )}
                 </>
@@ -689,14 +1336,25 @@ export default function CallPage() {
 
               <span className="call-msg-meta">
                 {m.me && pref.enabled && (
-                  <span className="call-msg-tag"><Sparkles size={9} /> {pref.myType} → {pref.theirRead}</span>
+                  <span className="call-msg-tag"><Sparkles size={9} /> {pref.myType} → Auto (their language)</span>
                 )}
                 {!m.me && pref.enabled && m.original !== undefined && (
-                  <span className="call-msg-tag"><Languages size={9} /> {pref.theirType} → {pref.myRead}</span>
+                  <span className="call-msg-tag"><Languages size={9} /> {detectLang(m.original)} (auto) → {pref.myRead}</span>
                 )}
                 {m.time}
                 {m.me && (m.read ? <CheckCheck size={13} className="call-ticks" /> : <Check size={13} />)}
               </span>
+
+              {/* per-message delete — only this message is removed, the chat stays safe */}
+              <button
+                type="button"
+                className="call-msg-del"
+                title="Delete this message"
+                aria-label="Delete this message"
+                onClick={() => openConfirm(messageDeleteAction(m))}
+              >
+                <Trash2 size={11} />
+              </button>
             </div>
           ))}
 
@@ -708,7 +1366,15 @@ export default function CallPage() {
           )}
         </div>
 
-        {attachment && (
+        {active.blocked && (
+          <div className="call-blocked-bar">
+            <Ban size={14} />
+            <span>You have blacklisted <strong>{active.name}</strong> — messages are disabled.</span>
+            <button type="button" onClick={() => toggleBlock(active)}><ShieldCheck size={13} /> Unblock</button>
+          </div>
+        )}
+
+        {attachment && !active.blocked && (
           <div className="call-attach">
             {attachment.kind === 'image' ? <img src={attachment.url} alt="" /> : <FileText size={16} />}
             <span>{attachment.name} · {attachment.size}</span>
@@ -716,39 +1382,43 @@ export default function CallPage() {
           </div>
         )}
 
-        {recording && (
+        {recording && !active.blocked && (
           <div className="call-recording">
             <span className="call-rec-dot" /> Recording… {fmt(recSecs)}
             <button onClick={stopRecording}><Square size={13} /> Send voice note</button>
           </div>
         )}
 
-        <div className="call-composer">
+        <div className={`call-composer ${active.blocked ? 'blocked' : ''}`}>
           <div className="call-emoji-wrap">
-            <button className="call-icon-btn" onClick={() => setEmojiOpen((v) => !v)} title="Emoji"><Smile size={20} /></button>
-            {emojiOpen && (
+            <button className="call-icon-btn" disabled={active.blocked} onClick={() => setEmojiOpen((v) => !v)} title="Emoji"><Smile size={20} /></button>
+            {emojiOpen && !active.blocked && (
               <div className="call-emoji-pop">
                 {EMOJIS.map((e) => <button key={e} onClick={() => insertEmoji(e)}>{e}</button>)}
               </div>
             )}
           </div>
 
-          <button className="call-icon-btn" onClick={() => fileRef.current?.click()} title="Attach file"><Paperclip size={19} /></button>
+          <button className="call-icon-btn" disabled={active.blocked} onClick={() => fileRef.current?.click()} title="Attach file"><Paperclip size={19} /></button>
           <input type="file" ref={fileRef} hidden onChange={onFile} />
 
           <input
             className="call-input"
             value={draft}
+            disabled={active.blocked}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
-            placeholder={`Message ${active.name.split(' ')[0]} (auto-translated)...`}
+            placeholder={active.blocked
+              ? 'You blocked this contact — unblock to send messages'
+              : `Message ${active.name.split(' ')[0]} (auto-translated)...`}
           />
 
           {draft.trim() || attachment ? (
-            <button className="call-send" onClick={send} title="Send"><Send size={18} /></button>
+            <button className="call-send" onClick={send} disabled={active.blocked} title="Send"><Send size={18} /></button>
           ) : (
             <button
               className={`call-icon-btn call-mic ${recording ? 'rec' : ''}`}
+              disabled={active.blocked}
               onClick={() => (recording ? stopRecording() : (setRecSecs(0), setRecording(true)))}
               title="Voice note"
             >
@@ -767,47 +1437,53 @@ export default function CallPage() {
             <div className="call-modal-head">
               <div className="call-modal-info">
                 <h3>Translation languages</h3>
-                <p>{active ? active.name : 'Chat'} ke saath is chat ki settings</p>
+                <p>{active ? active.name : 'Chat'} — chat settings</p>
               </div>
               <button className="call-icon-btn" onClick={() => setTransModalOpen(false)}><X size={17} /></button>
             </div>
 
             <div className="call-lang-group">
-              <span className="call-lang-group-title"><Mic size={12} /> Aapki message</span>
+              <span className="call-lang-group-title"><Mic size={12} /> Your message</span>
               <div className="call-lang-row">
                 <label className="call-field">
-                  <span>Aap likhenge</span>
+                  <span>You write in (your language)</span>
                   <select value={pref.myType} onChange={(e) => setPref('myType', e.target.value)}>
                     {LANGS.map((l) => <option key={l}>{l}</option>)}
                   </select>
                 </label>
                 <span className="call-lang-arrow">→</span>
                 <label className="call-field">
-                  <span>Unhe milega</span>
-                  <select value={pref.theirRead} onChange={(e) => setPref('theirRead', e.target.value)}>
-                    {LANGS.map((l) => <option key={l}>{l}</option>)}
-                  </select>
+                  <span>They get</span>
+                  <div className="call-lang-auto">
+                    <Languages size={12} /> Auto · their language
+                  </div>
                 </label>
               </div>
+              <p className="call-lang-note">
+                Choose only your own language — the other person picks their language and receives every message translated into it.
+              </p>
             </div>
 
             <div className="call-lang-group">
-              <span className="call-lang-group-title"><Languages size={12} /> Unki message</span>
+              <span className="call-lang-group-title"><Languages size={12} /> Their message</span>
               <div className="call-lang-row">
                 <label className="call-field">
-                  <span>Wo likhenge</span>
-                  <select value={pref.theirType} onChange={(e) => setPref('theirType', e.target.value)}>
-                    {LANGS.map((l) => <option key={l}>{l}</option>)}
-                  </select>
+                  <span>They write in</span>
+                  <div className="call-lang-auto">
+                    <Languages size={12} /> Auto-detect
+                  </div>
                 </label>
                 <span className="call-lang-arrow">→</span>
                 <label className="call-field">
-                  <span>Aapko milega</span>
+                  <span>I receive (my language)</span>
                   <select value={pref.myRead} onChange={(e) => setPref('myRead', e.target.value)}>
                     {LANGS.map((l) => <option key={l}>{l}</option>)}
                   </select>
                 </label>
               </div>
+              <p className="call-lang-note">
+                Their language is detected automatically — every message is translated into the language you choose.
+              </p>
             </div>
 
             <button className="call-start-btn" onClick={() => setTransModalOpen(false)}>
@@ -817,19 +1493,41 @@ export default function CallPage() {
         </div>
       )}
 
-      {/* ── delete chat confirm ── */}
-      {deleteTarget && (
-        <div className="call-modal-backdrop" onClick={() => setDeleteTarget(null)}>
-          <div className="call-modal call-delete-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="call-modal-head">
-              <div className="call-modal-info">
-                <h3>Delete chat?</h3>
-                <p>{deleteTarget.name} ki chat aur contact remove ho jayegi.</p>
-              </div>
-            </div>
-            <div className="call-delete-actions">
-              <button className="call-del-cancel" onClick={() => setDeleteTarget(null)}>Cancel</button>
-              <button className="call-del-confirm" onClick={confirmDelete}>Delete</button>
+      {/* ── modern confirm dialog (delete chat / friend / all / call log) ── */}
+      {confirmAction && (
+        <div className="call-modal-backdrop" onClick={() => setConfirmAction(null)}>
+          <div className="call-modal call-confirm-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <span className={`call-confirm-ic ${confirmAction.type === 'chat' || confirmAction.type === 'calls' || confirmAction.type === 'message' ? 'warn' : ''}`}>
+              {confirmAction.type === 'calls' ? <PhoneOff size={19} /> : confirmAction.type === 'chat' ? <Sparkles size={19} /> : <Trash2 size={19} />}
+            </span>
+            <h3>
+              {confirmAction.type === 'chat' && 'Delete this chat?'}
+              {confirmAction.type === 'friend' && 'Delete this friend?'}
+              {confirmAction.type === 'all' && 'Delete all chats?'}
+              {confirmAction.type === 'calls' && 'Clear call log?'}
+              {confirmAction.type === 'message' && 'Delete this message?'}
+            </h3>
+            <p>
+              {confirmAction.type === 'chat' && `${confirmAction.contact?.name || 'This chat'}: all messages will be deleted. The contact stays in your friend list.`}
+              {confirmAction.type === 'friend' && `${confirmAction.contact?.name || 'This friend'}: chat and contact will both be deleted. This cannot be undone.`}
+              {confirmAction.type === 'all' && 'All friends, messages and call logs will be deleted. This cannot be undone.'}
+              {confirmAction.type === 'calls' && `${logs.length} call entries will be removed from the call log.`}
+              {confirmAction.type === 'message' && (
+                <>
+                  <em className="call-confirm-quote">“{confirmAction.text || 'Message'}”</em>
+                  Only this message will be deleted — the chat and all other messages stay safe.
+                </>
+              )}
+            </p>
+            <div className="call-confirm-actions">
+              <button type="button" className="call-del-cancel" onClick={() => setConfirmAction(null)}>Cancel</button>
+              <button type="button" className="call-del-confirm" onClick={runConfirmAction}>
+                {confirmAction.type === 'chat' && 'Delete chat'}
+                {confirmAction.type === 'friend' && 'Delete friend'}
+                {confirmAction.type === 'all' && 'Delete all'}
+                {confirmAction.type === 'calls' && 'Clear log'}
+                {confirmAction.type === 'message' && 'Delete message'}
+              </button>
             </div>
           </div>
         </div>
@@ -845,7 +1543,7 @@ export default function CallPage() {
             <div className="call-modal-head">
               <div className="call-modal-info">
                 <h3>{username ? 'Change username' : 'Choose your username'}</h3>
-                <p>Ye naam aapke invite link aur friend requests me use hoga.</p>
+                <p>This name is used in your invite link and friend requests.</p>
               </div>
               {username && (
                 <button className="call-icon-btn" onClick={() => setNameModalOpen(false)}><X size={17} /></button>
@@ -868,7 +1566,7 @@ export default function CallPage() {
 
             <p className="call-add-sub">3+ characters · letters, numbers, dot, dash, underscore allowed.</p>
             <p className="call-invite-preview">
-              Aapka link: <code>https://voiceconverter.app/add/@{nameDraft || 'username'}</code>
+              Your link: <code>https://voiceconverter.app/add/@{nameDraft || 'username'}</code>
             </p>
           </div>
         </div>
@@ -885,7 +1583,7 @@ export default function CallPage() {
 
             <div className="call-add-body">
                 <h3 className="call-add-title">Add friend</h3>
-                <p className="call-add-sub">Apna username set karo, link share karo ya kisi ka link/username paste karke add karo.</p>
+                <p className="call-add-sub">Set your username, share your link, or paste someone's link/username to add them.</p>
 
                 {/* your profile + invite link */}
                 <div className="call-invite-card">
@@ -893,7 +1591,7 @@ export default function CallPage() {
                     <span className="call-invite-avatar">{(username || '?').charAt(0).toUpperCase()}</span>
                     <div className="call-invite-info">
                       <span className="call-invite-name">@{username || 'username'}</span>
-                      <span className="call-invite-sub">Ye aapka add-friend username hai</span>
+                      <span className="call-invite-sub">This is your add-friend username</span>
                     </div>
                     <button
                       className="call-invite-edit"
@@ -950,8 +1648,19 @@ export default function CallPage() {
                 )}
                 {friendStatus && <p className="call-add-status">{friendStatus}</p>}
 
+                <button
+                  type="button"
+                  className="call-testfriend-btn"
+                  onClick={() => {
+                    openTestFriend()
+                    setNewChatOpen(false)
+                  }}
+                >
+                  <UserPlus size={13} /> {hasTestFriend ? 'Open Test Friend (@tester)' : 'Add Test Friend (@tester) — test block / delete'}
+                </button>
+
                 <div className="call-add-section">Pending requests · {requests.length}</div>
-                {requests.length === 0 && <p className="call-add-empty">Koi pending request nahi</p>}
+                {requests.length === 0 && <p className="call-add-empty">No pending requests</p>}
                 {requests.map((r) => (
                   <div className="call-req" key={r.id}>
                     <span className="call-avatar small" style={{ background: r.bg }}>{initials(r.name)}</span>
@@ -984,21 +1693,21 @@ export default function CallPage() {
               <span className="call-avatar small" style={{ background: callContact.bg }}>{initials(callContact.name)}</span>
               <div className="call-modal-info">
                 <h3>{callMode === 'video' ? 'Video call' : 'Voice call'} · {callContact.name}</h3>
-                <p>{callContact.speaks} me bolta hai · Voice Converter live dubbing</p>
+                <p>Speaks {callContact.speaks} · Voice Converter live dubbing</p>
               </div>
               <button className="call-icon-btn" onClick={() => setStage('chat')}><X size={17} /></button>
             </div>
 
             <div className="call-lang-row">
               <label className="call-field">
-                <span>Aap bolenge</span>
+                <span>You speak</span>
                 <select value={speakLang} onChange={(e) => setSpeakLang(e.target.value)}>
                   {LANGS.map((l) => <option key={l}>{l}</option>)}
                 </select>
               </label>
               <span className="call-lang-arrow">→</span>
               <label className="call-field">
-                <span>Aap sunenge</span>
+                <span>You hear</span>
                 <select value={listenLang} onChange={(e) => setListenLang(e.target.value)}>
                   {LANGS.map((l) => <option key={l}>{l}</option>)}
                 </select>
@@ -1006,7 +1715,7 @@ export default function CallPage() {
             </div>
 
             <p className="call-modal-note">
-              Aapki awaaz {speakLang} → {callContact.speaks} · Unki awaaz {callContact.speaks} → {listenLang}
+              Your voice {speakLang} → {callContact.speaks} · Their voice {callContact.speaks} → {listenLang}
             </p>
 
             <button className="call-start-btn" onClick={startCall}>
@@ -1077,7 +1786,94 @@ export default function CallPage() {
         </div>
       )}
 
+      {/* ── chat page settings: profile name, user link, delete options ── */}
+      {profileOpen && (
+        <div className="call-modal-backdrop" onClick={() => setProfileOpen(false)}>
+          <div className="call-modal call-settings-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="call-modal-head">
+              <div className="call-modal-info">
+                <h3>Chat settings</h3>
+                <p>Profile, user link and chat data — everything is saved to the backend.</p>
+              </div>
+              <button className="call-icon-btn" onClick={() => setProfileOpen(false)} aria-label="Close settings"><X size={17} /></button>
+            </div>
+
+            <div className="call-settings-body">
+              <div className="call-invite-card">
+                <div className="call-invite-top">
+                  <span className="call-invite-avatar">{initials(profileName || 'You')}</span>
+                  <div className="call-invite-info">
+                    <span className="call-invite-name">{profileName || 'You'}</span>
+                    <span className="call-invite-sub">@{username || 'username'} · your chat profile</span>
+                  </div>
+                </div>
+                <div className="call-invite-link">
+                  <code>{inviteLink}</code>
+                  <button type="button" onClick={copyInvite} title="Copy user link"><Copy size={13} /></button>
+                  <button type="button" onClick={shareInvite} title="Share user link"><Share2 size={13} /></button>
+                </div>
+              </div>
+
+              <div className="call-settings-grid">
+                <label className="call-field">
+                  <span>Profile name</span>
+                  <input
+                    className="call-settings-input"
+                    value={profileNameDraft}
+                    onChange={(e) => setProfileNameDraft(e.target.value)}
+                    placeholder="e.g. Abrar"
+                    maxLength={40}
+                  />
+                </label>
+                <label className="call-field">
+                  <span>User link / username</span>
+                  <div className="call-settings-at">
+                    <span>@</span>
+                    <input
+                      value={profileUsernameDraft}
+                      onChange={(e) => setProfileUsernameDraft(e.target.value)}
+                      placeholder="username"
+                      maxLength={30}
+                    />
+                  </div>
+                </label>
+              </div>
+
+              <p className="call-settings-link">
+                Your link: <code>{`https://voiceconverter.app/add/@${profileUsernameDraft || username || 'username'}`}</code>
+              </p>
+
+              <button className="call-start-btn call-settings-save" onClick={saveChatProfile}>
+                <Check size={16} /> Save profile
+              </button>
+
+              <div className="call-settings-section">Call log</div>
+              <div className="call-settings-row">
+                <div>
+                  <strong>Clear call log</strong>
+                  <span>{logs.length} saved calls — they are removed from the backend too.</span>
+                </div>
+                <button
+                  type="button"
+                  className="call-settings-btn"
+                  disabled={logs.length === 0}
+                  onClick={() => { setProfileOpen(false); openConfirm({ type: 'calls' }) }}
+                >
+                  Clear
+                </button>
+              </div>
+
+              <p className="call-settings-note">
+                <Sparkles size={12} /> Every change is saved to the backend — it opens on other devices with the same account.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {toast && <div className="call-toast">{toast}</div>}
+
+
     </div>
   )
 }

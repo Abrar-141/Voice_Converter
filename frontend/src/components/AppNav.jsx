@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   LogOut, Moon, Sun, Settings, ChevronDown, Menu, X,
-  LayoutDashboard, Video, Phone, MessageSquare, Mic, Sparkles, AudioLines,
+  LayoutDashboard, Video, Phone, MessageSquare, Mic, Sparkles, AudioLines, CreditCard, Star,
 } from 'lucide-react'
 import logo from '../services/pictures/Logo_App.png.jpg'
 import '../css/AppNav.css'
@@ -15,6 +15,7 @@ const LINKS = [
   { label: 'Chat Group', page: 'chat', icon: MessageSquare },
   { label: 'Voice Studio', page: 'studio', icon: Mic },
   { label: 'Live Translation', page: 'live', icon: AudioLines },
+  { label: 'Plans', page: 'pricing', icon: CreditCard },
   { label: 'Settings', page: 'settings', icon: Settings },
 ]
 
@@ -33,6 +34,44 @@ export default function AppNav({ current, user, onNavigate, onLogout }) {
   const [mode, setMode] = useState(readTheme)
   const [menuOpen, setMenuOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [points, setPoints] = useState(() => {
+    try {
+      const raw = localStorage.getItem('vc_points')
+      return raw === null ? 0 : Math.max(0, Number(raw) || 0)
+    } catch { return 0 }
+  })
+
+  /* server balance + live updates (Plans / Settings redeem karte waqt event bhejte hain) */
+  useEffect(() => {
+    let cancelled = false
+    const apply = (value) => {
+      const next = Math.max(0, Number(value) || 0)
+      setPoints(next)
+      try { localStorage.setItem('vc_points', String(next)) } catch { /* noop */ }
+    }
+    const token = (() => { try { return localStorage.getItem('vc_token') || '' } catch { return '' } })()
+    const base = import.meta.env.VITE_API_BASE_URL || ''
+    fetch(`${base}/api/billing`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return
+        if (data) apply(data.points ?? 0)
+        else if (!token) apply(0)
+      })
+      .catch(() => { if (!token) apply(0) })
+    const onPoints = (event) => {
+      const detail = event?.detail
+      apply(detail && typeof detail === 'object' ? detail.points : detail)
+    }
+    const onStorage = (event) => { if (event.key === 'vc_points') apply(event.newValue) }
+    window.addEventListener('vc:points', onPoints)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      cancelled = true
+      window.removeEventListener('vc:points', onPoints)
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [])
 
   /* apply the resolved theme to the document */
   useEffect(() => {
@@ -104,6 +143,20 @@ export default function AppNav({ current, user, onNavigate, onLogout }) {
         </div>
 
         <div className="app-nav-right">
+          <button
+            type="button"
+            className={`app-points ${points > 0 ? 'has-points' : 'is-empty'}`}
+            onClick={() => go('pricing')}
+            title={points > 0
+              ? `${points} reward points — redeem on Plans`
+              : 'No subscription yet — 0 points. Buy a plan to earn reward points.'}
+            aria-label={`${points} reward points`}
+          >
+            <span className="app-points-star" aria-hidden="true"><Star size={11} strokeWidth={2.6} /></span>
+            <span className="app-points-value">{points}</span>
+            <span className="app-points-label">pts</span>
+          </button>
+
           <button
             className={`app-theme-switch ${mode}`}
             onClick={toggleTheme}

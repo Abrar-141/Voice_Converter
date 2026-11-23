@@ -211,7 +211,7 @@
   padding-right: 0.2rem;
 }
 .lv-select-wrap select:disabled { opacity: 0.6; cursor: not-allowed; }
-.lv-select-wrap option { background: var(--bg-card); color: var(--text); }
+.lv-select-wrap option { background: var(--bg); color: var(--text); }
 
 .lv-swap {
   width: 42px;

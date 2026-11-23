@@ -5,8 +5,11 @@ import {
   Smile, Crown, Link2, UserPlus, CheckCheck, ArrowLeft, ArrowRight,
   Home, MessageSquare, MoreVertical, MicOff, Headphones,
   Phone, PhoneOff, Video, VideoOff, ScreenShare, ScreenShareOff, Maximize2, Minimize2, Volume2,
+  Image as ImageIcon, Lock,
 } from 'lucide-react'
 import '../css/ChatPage.css'
+import apiClient from '../api/client'
+import { translateMeetingText } from '../services/meetingNotes'
 
 const LANGS = [
   'English', 'Hindi', 'Urdu', 'Spanish', 'French', 'Arabic', 'Japanese',
@@ -34,7 +37,7 @@ const MEMBER_POOL = [
 
 const GROUPS_INIT = [
   {
-    id: 1, name: 'Dev Team', emoji: '🚀', color: '#3B82F6', unread: 2, code: 'VC-GRP-4821',
+    id: 1, name: 'Dev Team', emoji: '🚀', color: '#3B82F6', unread: 2, code: 'VC-GRP-4821', admin: true,
     members: [
       { name: 'Aarav Sharma', lang: 'Urdu' },
       { name: 'Emma Wilson', lang: 'English' },
@@ -42,7 +45,7 @@ const GROUPS_INIT = [
     ],
   },
   {
-    id: 2, name: 'Family', emoji: '🏠', color: '#8B5CF6', unread: 1, code: 'VC-GRP-7734',
+    id: 2, name: 'Family', emoji: '🏠', color: '#8B5CF6', unread: 1, code: 'VC-GRP-7734', admin: true,
     members: [
       { name: 'Sara Khan', lang: 'Urdu' },
       { name: 'Omar Ali', lang: 'Arabic' },
@@ -68,8 +71,169 @@ const REPLIES = [
   { original: 'Thoda wait karo, abhi batata hoon.', translated: 'Thoda wait karo, abhi batata hoon.' },
 ]
 
-const EMOJIS_GROUP = ['🚀', '🏠', '💬', '🔥', '🌍', '⭐', '🎧', '📚', '🎯', '💼', '🎮', '🌙']
 const EMOJIS = ['😀', '😂', '❤️', '👍', '🙏', '🎉', '😍', '😎', '🔥', '🎧', '🌍', '✅']
+const DEFAULT_GROUP_EMOJI = '💬'
+
+/* unki message ka language script se detect karo */
+const detectLang = (text) => {
+  const s = String(text || '')
+  if (/[\u0600-\u06FF]/.test(s)) return 'Urdu'
+  if (/[\u0900-\u097F]/.test(s)) return 'Hindi'
+  if (/[\u3040-\u30FF]/.test(s)) return 'Japanese'
+  if (/[\u4E00-\u9FFF]/.test(s)) return 'Chinese'
+  if (/[\uAC00-\uD7AF]/.test(s)) return 'Korean'
+  if (/[\u0400-\u04FF]/.test(s)) return 'Russian'
+  if (/[\u0E00-\u0E7F]/.test(s)) return 'Turkish'
+  return 'English'
+}
+
+/* ── groups ka data backend (aur device cache) me save ── */
+const GROUP_STATE_KEY = 'vc_group_state_v1'
+const LEGACY_GROUPS_KEY = 'vc_chat_groups_v1'
+
+const storedUser = () => {
+  try { return JSON.parse(localStorage.getItem('vc_user') || 'null') || {} } catch { return {} }
+}
+const ownerKeyForGroups = () => {
+  const user = storedUser()
+  let email = String(user?.email || '').toLowerCase().trim()
+  if (!email) {
+    try { email = String(localStorage.getItem('vc_last_email') || '').toLowerCase().trim() } catch { /* noop */ }
+  }
+  if (email) return email
+  try {
+    let id = localStorage.getItem('vc_group_owner')
+    if (!id) {
+      id = `guest-${Math.random().toString(36).slice(2, 10)}`
+      localStorage.setItem('vc_group_owner', id)
+    }
+    return id
+  } catch { return 'guest' }
+}
+
+const defaultGroupState = () => ({
+  groups: GROUPS_INIT,
+  threads: SEED_MSGS,
+  prefs: Object.fromEntries(GROUPS_INIT.map((g) => [g.id, makePrefs(g)])),
+})
+
+const loadStoredState = () => {
+  try {
+    const raw = localStorage.getItem(GROUP_STATE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (parsed && Array.isArray(parsed.groups) && parsed.groups.length) {
+        return {
+          groups: parsed.groups,
+          threads: parsed.threads && typeof parsed.threads === 'object' ? parsed.threads : {},
+          prefs: parsed.prefs && typeof parsed.prefs === 'object' ? parsed.prefs : {},
+        }
+      }
+    }
+    /* purana sirf-groups cache (image ke saath) migrate karo */
+    const legacy = localStorage.getItem(LEGACY_GROUPS_KEY)
+    if (legacy) {
+      const groups = JSON.parse(legacy)
+      if (Array.isArray(groups) && groups.length) {
+        const base = defaultGroupState()
+        return { groups, threads: base.threads, prefs: base.prefs }
+      }
+    }
+  } catch { /* noop */ }
+  return defaultGroupState()
+}
+
+let cachedInitialState = null
+const getInitialGroupState = () => {
+  if (!cachedInitialState) cachedInitialState = loadStoredState()
+  return cachedInitialState
+}
+
+/* backend ⇄ UI shapes */
+const toRemoteGroup = (g) => ({
+  id: String(g.id),
+  name: g.name || '',
+  emoji: g.emoji || '💬',
+  image: g.image || '',
+  color: g.color || '',
+  code: g.code || '',
+  unread: g.unread || 0,
+  admin: g.admin !== false,
+  members: (g.members || []).map((m) => ({ name: m.name, lang: m.lang })),
+})
+const toUiGroup = (g) => ({
+  id: /^\d+$/.test(String(g.groupId)) ? Number(g.groupId) : String(g.groupId),
+  name: g.name || 'Group',
+  emoji: g.emoji || '💬',
+  image: g.image || '',
+  color: g.color || '#3B82F6',
+  code: g.code || '',
+  unread: g.unread || 0,
+  admin: g.admin !== false,
+  members: (g.members || []).map((m) => ({ name: m.name || '', lang: m.lang || 'English' })),
+})
+const toRemoteMsg = (m) => ({
+  id: String(m.id ?? ''),
+  me: !!m.me,
+  system: !!m.system,
+  name: m.name || '',
+  text: m.text || '',
+  original: m.original || '',
+  translated: m.translated || '',
+  time: m.time || '',
+  read: !!m.read,
+  voice: !!m.voice,
+  secs: m.secs || 0,
+  transcript: m.transcript || '',
+  image: typeof m.image === 'string' && m.image.startsWith('data:') ? m.image : '',
+  doc: m.doc || null,
+})
+const toUiMsg = (m) => {
+  const id = /^\d+$/.test(String(m.msgId)) ? Number(m.msgId) : (m.msgId || `m-${Math.random().toString(36).slice(2, 8)}`)
+  const out = { id, me: !!m.me, time: m.time || '', read: !!m.read }
+  if (m.system) { out.system = true; out.text = m.text || ''; return out }
+  if (m.name) out.name = m.name
+  if (m.text) out.text = m.text
+  if (m.voice) {
+    out.voice = true
+    out.secs = m.secs || 0
+    if (m.transcript) out.transcript = m.transcript
+  }
+  if (m.image) out.image = m.image
+  if (m.docName) out.doc = { name: m.docName, size: m.docSize || '' }
+  return out
+}
+
+/* image file → 256px square JPEG data URL (group icon) */
+const readGroupImage = (file) => new Promise((resolve, reject) => {
+  if (!file) { resolve(''); return }
+  if (!file.type.startsWith('image/')) { reject(new Error('Select an image file')); return }
+  if (file.size > 8 * 1024 * 1024) { reject(new Error('Image 8MB se choti honi chahiye')); return }
+  const reader = new FileReader()
+  reader.onerror = () => reject(new Error('Could not read the image'))
+  reader.onload = () => {
+    const img = new Image()
+    img.onerror = () => reject(new Error('Could not load the image'))
+    img.onload = () => {
+      try {
+        const size = 256
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        const ctx = canvas.getContext('2d')
+        const scale = Math.max(size / img.width, size / img.height)
+        const w = img.width * scale
+        const h = img.height * scale
+        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h)
+        resolve(canvas.toDataURL('image/jpeg', 0.82))
+      } catch {
+        resolve(String(reader.result || ''))
+      }
+    }
+    img.src = String(reader.result || '')
+  }
+  reader.readAsDataURL(file)
+})
 
 const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 const now = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -86,11 +250,14 @@ const makePrefs = (group) => ({
 })
 
 /* ── Discord-style multilingual groups ── */
-export default function ChatPage({ onOpenSettings }) {
-  const [groups, setGroups] = useState(GROUPS_INIT)
-  const [activeId, setActiveId] = useState(GROUPS_INIT[0].id)
-  const [msgs, setMsgs] = useState(SEED_MSGS)
-  const [prefs, setPrefs] = useState(() => Object.fromEntries(GROUPS_INIT.map((g) => [g.id, makePrefs(g)])))
+export default function ChatPage({ onOpenSettings, onOpenPricing }) {
+  const [groups, setGroups] = useState(() => getInitialGroupState().groups)
+  const [activeId, setActiveId] = useState(() => getInitialGroupState().groups[0]?.id ?? GROUPS_INIT[0].id)
+  const [msgs, setMsgs] = useState(() => getInitialGroupState().threads)
+  const [prefs, setPrefs] = useState(() => getInitialGroupState().prefs)
+  /* unki messages meri chuni hui language me translate */
+  const [msgTranslations, setMsgTranslations] = useState({})
+  const translatingRef = useRef(new Set())
 
   const [draft, setDraft] = useState('')
   const [showOriginal, setShowOriginal] = useState({})
@@ -112,7 +279,6 @@ export default function ChatPage({ onOpenSettings }) {
   const [groupMenuId, setGroupMenuId] = useState(null)
   const [muted, setMuted] = useState(false)
   const [deafened, setDeafened] = useState(false)
-  const [sidebarQuery, setSidebarQuery] = useState('')
 
   /* group voice / video call */
   const [call, setCall] = useState(null) // { groupId, startedAt }
@@ -123,6 +289,27 @@ export default function ChatPage({ onOpenSettings }) {
   const [callExpanded, setCallExpanded] = useState(false)
   const [callMinimized, setCallMinimized] = useState(false)
   const [callParticipants, setCallParticipants] = useState([])
+  /* plan gate — free plan has no calls */
+  const [callPlan, setCallPlan] = useState({ plan: 'free', calls: false, groups: 1, groupMembers: 4 })
+  /* subscribe-first lock (group limit / member limit) */
+  const [planLock, setPlanLock] = useState('')
+  useEffect(() => {
+    let cancelled = false
+    const token = (() => { try { return localStorage.getItem('vc_token') || '' } catch { return '' } })()
+    apiClient.get('/api/billing', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      .then(({ data }) => {
+        if (cancelled || !data) return
+        const limits = data.limits || {}
+        setCallPlan({
+          plan: data.plan || 'free',
+          calls: limits.calls === true,
+          groups: Number(limits.groups || 1),
+          groupMembers: Number(limits.groupMembers || 4),
+        })
+      })
+      .catch(() => { /* guest → free limits */ })
+    return () => { cancelled = true }
+  }, [])
   const [mediaError, setMediaError] = useState('')
   const [voicePresence, setVoicePresence] = useState({ 1: ['Aarav Sharma'], 2: ['Sara Khan'] })
 
@@ -145,7 +332,7 @@ export default function ChatPage({ onOpenSettings }) {
   const [createOpen, setCreateOpen] = useState(false)
   const [createTab, setCreateTab] = useState('create')
   const [newName, setNewName] = useState('')
-  const [newEmoji, setNewEmoji] = useState('🚀')
+  const [newImage, setNewImage] = useState('')
   const [newMembers, setNewMembers] = useState([])
   const [memberInput, setMemberInput] = useState('')
   const [joinCode, setJoinCode] = useState('')
@@ -154,7 +341,7 @@ export default function ChatPage({ onOpenSettings }) {
   /* group settings modal */
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsName, setSettingsName] = useState('')
-  const [settingsEmoji, setSettingsEmoji] = useState('🚀')
+  const [settingsImage, setSettingsImage] = useState('')
   const [settingsMembers, setSettingsMembers] = useState([])
   const [settingsMemberInput, setSettingsMemberInput] = useState('')
   const [deleteArm, setDeleteArm] = useState(false)
@@ -164,6 +351,13 @@ export default function ChatPage({ onOpenSettings }) {
   const [removeArm, setRemoveArm] = useState(false)
 
   const fileRef = useRef(null)
+  const newIconRef = useRef(null)
+  const settingsIconRef = useRef(null)
+
+  /* ── backend sync (groups + messages + prefs) ── */
+  const ownerKeyRef = useRef(ownerKeyForGroups())
+  const [remoteReady, setRemoteReady] = useState(false)
+  const saveTimer = useRef(null)
   const listRef = useRef(null)
   const replyTimer = useRef(null)
 
@@ -189,12 +383,26 @@ export default function ChatPage({ onOpenSettings }) {
       .toLowerCase().includes(chatSearch.trim().toLowerCase()))
     : messages
 
-  const sidebarQ = sidebarQuery.trim().toLowerCase()
-  const filteredGroups = groups.filter((g) => !sidebarQ || `${g.name} ${g.code}`.toLowerCase().includes(sidebarQ))
+  const filteredGroups = groups
   const groupQ = groupQuery.trim().toLowerCase()
   const matchesGroup = (g) => !groupQ || `${g.name} ${g.code}`.toLowerCase().includes(groupQ)
   const listedGroups = (groupsTab === 'unread' ? groups.filter((g) => g.unread > 0) : groups).filter(matchesGroup)
   const totalUnread = groups.reduce((n, g) => n + (g.unread || 0), 0)
+
+  /* group avatar — uploaded image ho to image, warna emoji */
+  const groupIcon = (g, className, extraStyle = {}) => (
+    <span
+      className={`${className} ${g?.image ? 'has-image' : ''}`}
+      style={{
+        ...(g?.image ? {} : { background: GRADS[(Number(g?.id) || 0) % GRADS.length] }),
+        ...extraStyle,
+      }}
+    >
+      {g?.image
+        ? <img className="cg-icon-img" src={g.image} alt={g?.name || 'Group'} />
+        : (g?.emoji || '💬')}
+    </span>
+  )
 
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 2200) }
 
@@ -269,6 +477,10 @@ export default function ChatPage({ onOpenSettings }) {
   }).filter(Boolean)
 
   const startCall = async (group = active) => {
+    if (!callPlan.calls) {
+      showToast(`Phone and video calls are not included in the ${callPlan.plan.toUpperCase()} plan — subscribe first to start a call`)
+      return
+    }
     if (!group) return
     if (call && call.groupId === group.id) {
       setCallMinimized(false)
@@ -347,7 +559,7 @@ export default function ChatPage({ onOpenSettings }) {
       setCallCam(true)
       setMediaError('')
     } catch {
-      setMediaError('Camera permission nahi mila — voice only')
+      setMediaError('Camera permission not granted — voice only')
     }
   }
 
@@ -369,7 +581,7 @@ export default function ChatPage({ onOpenSettings }) {
       setCallScreen(true)
       setMediaError('')
     } catch {
-      setMediaError('Screen share cancel ho gaya')
+      setMediaError('Screen share was cancelled')
     }
   }
 
@@ -416,6 +628,85 @@ export default function ChatPage({ onOpenSettings }) {
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
   }, [messages.length, typing, activeId, mobileChat])
+
+  /* group state (groups + messages + prefs) backend aur device par save */
+  useEffect(() => {
+    if (!remoteReady) return undefined
+    const payload = {
+      ownerKey: ownerKeyRef.current,
+      groups: groups.map(toRemoteGroup),
+      threads: Object.fromEntries(Object.entries(msgs).map(([id, list]) => [String(id), (list || []).map(toRemoteMsg)])),
+      prefs,
+    }
+    try { localStorage.setItem(GROUP_STATE_KEY, JSON.stringify({ groups, threads: msgs, prefs })) } catch { /* quota */ }
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => {
+      apiClient.put('/api/groupchat', payload).catch(() => { /* retry on next change */ })
+    }, 600)
+    /* pending save page chhodne par bhi chalta rahe */
+    return undefined
+  }, [remoteReady, groups, msgs, prefs])
+
+  /* ── backend se groups + messages + prefs load karo ── */
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      try {
+        const { data } = await apiClient.get('/api/groupchat', { params: { ownerKey: ownerKeyRef.current } })
+        if (!alive) return
+        const remoteGroups = Array.isArray(data?.groups) ? data.groups : []
+        if (remoteGroups.length) {
+          const nextGroups = remoteGroups.map(toUiGroup)
+          const nextThreads = {}
+          Object.entries(data.threads || {}).forEach(([key, list]) => {
+            const id = /^\d+$/.test(key) ? Number(key) : key
+            nextThreads[id] = (list || []).map(toUiMsg)
+          })
+          setGroups(nextGroups)
+          setMsgs(nextThreads)
+          if (data.prefs && typeof data.prefs === 'object') setPrefs(data.prefs)
+          setActiveId((prev) => (nextGroups.some((g) => g.id === prev) ? prev : (nextGroups[0]?.id ?? null)))
+        }
+      } catch {
+        /* backend down → device cache (localStorage) already load ho chuka hai */
+      } finally {
+        if (alive) setRemoteReady(true)
+      }
+    }
+    load()
+    return () => { alive = false }
+  }, [])
+
+  /* ── unki har message meri chuni hui language me translate (source auto-detect) ── */
+  useEffect(() => {
+    if (!active || !pref?.enabled) return undefined
+    const target = pref.myRead
+    const list = (msgs[active.id] || []).slice(-10)
+    let cancelled = false
+    const timer = setTimeout(() => {
+      list.forEach(async (m) => {
+        if (m.me || m.system || !m.original) return
+        const source = detectLang(m.original)
+        if (!source || source === target) return
+        const key = `${m.id}:${source}:${target}`
+        if (msgTranslations[key] || translatingRef.current.has(key)) return
+        translatingRef.current.add(key)
+        const out = await translateMeetingText(m.original, source, target)
+        translatingRef.current.delete(key)
+        if (cancelled || !out) return
+        setMsgTranslations((prev) => ({ ...prev, [key]: out }))
+      })
+    }, 500)
+    return () => { cancelled = true; clearTimeout(timer) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active?.id, pref?.enabled, pref?.myRead, messages.length])
+
+  /* unki message ka meri language me translation */
+  const translationFor = (m) => {
+    const target = pref?.myRead
+    if (!m?.original || !target) return ''
+    return msgTranslations[`${m.id}:${detectLang(m.original)}:${target}`] || ''
+  }
 
   /* cleanup */
   useEffect(() => () => {
@@ -479,7 +770,7 @@ export default function ChatPage({ onOpenSettings }) {
     setRecSecs(0)
     const msg = {
       id: Date.now(), me: true, voice: true, secs,
-      transcript: 'Voice note — auto transcript generate hoga.',
+      transcript: 'Voice note — a transcript is generated automatically.',
       time: now(), read: true,
     }
     pushMsg(active.id, msg)
@@ -493,16 +784,18 @@ export default function ChatPage({ onOpenSettings }) {
       await navigator.clipboard.writeText(text)
       showToast(`${label} copied ✓`)
     } catch {
-      showToast('Copy nahi ho saka — manually copy karein')
+      showToast('Could not copy — please copy manually')
     }
   }
 
   const copyInvite = () => active && copyText(inviteLink, 'Invite link')
 
   const openGroupSettings = (group) => {
+    if (!group) return
+    if (group.admin === false) { showToast('Only the group admin can change settings'); return }
     setActiveId(group.id)
     setSettingsName(group.name)
-    setSettingsEmoji(group.emoji)
+    setSettingsImage(group.image || '')
     setSettingsMembers(group.members || [])
     setSettingsMemberInput('')
     setDeleteArm(false)
@@ -510,13 +803,53 @@ export default function ChatPage({ onOpenSettings }) {
     setGroupMenuId(null)
   }
 
+  /* ── group profile image picker ── */
+  const onNewIcon = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      setNewImage(await readGroupImage(file))
+      showToast('Group image set ✓')
+    } catch (err) {
+      showToast(err?.message || 'Could not set the image')
+    }
+  }
+
+  const onSettingsIcon = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      setSettingsImage(await readGroupImage(file))
+      showToast('Group image set ✓ — Save changes dabayein')
+    } catch (err) {
+      showToast(err?.message || 'Could not set the image')
+    }
+  }
+
   /* ══ create / join group ══ */
+  const groupLimitReached = groups.length >= Number(callPlan.groups || 1)
+  /* limit lagte hi seedha subscription page (modal nahi) */
+  const showPlanLock = (message) => {
+    if (onOpenPricing) {
+      setPlanLock('')
+      onOpenPricing()
+      return
+    }
+    setPlanLock(message)
+  }
+
   const openCreate = (tab = 'create') => {
+    if (groupLimitReached) {
+      showPlanLock(`The ${callPlan.plan.toUpperCase()} plan allows ${callPlan.groups} group. A subscription is required to create or join more groups.`)
+      return
+    }
     setCreateTab(tab)
     setCreateOpen(true)
     setJoinError('')
     setNewName('')
-    setNewEmoji('🚀')
+    setNewImage('')
     setNewMembers([])
     setMemberInput('')
     setJoinCode('')
@@ -525,8 +858,12 @@ export default function ChatPage({ onOpenSettings }) {
   const addNewMember = (nameArg) => {
     const name = String(typeof nameArg === 'string' ? nameArg : memberInput).trim()
     if (!name) return
+    if (newMembers.length >= Number(callPlan.groupMembers || 4) - 1) {
+      showPlanLock(`The ${callPlan.plan.toUpperCase()} plan allows ${callPlan.groupMembers} people per group. A subscription is required to add more members.`)
+      return
+    }
     if (newMembers.some((m) => m.name.toLowerCase() === name.toLowerCase())) {
-      showToast('Member pehle se added hai'); return
+      showToast('Member is already added'); return
     }
     const known = MEMBER_POOL.find((m) => m.name.toLowerCase() === name.toLowerCase())
     setNewMembers((prev) => [...prev, known || { name, lang: 'English' }])
@@ -534,11 +871,15 @@ export default function ChatPage({ onOpenSettings }) {
   }
 
   const createGroup = () => {
+    if (groupLimitReached) {
+      showPlanLock(`The ${callPlan.plan.toUpperCase()} plan allows ${callPlan.groups} group. A subscription is required to create or join more groups.`)
+      return
+    }
     const name = newName.trim()
-    if (!name) { showToast('Group ka naam likhein'); return }
+    if (!name) { showToast('Enter a group name'); return }
     const id = Date.now()
     const group = {
-      id, name, emoji: newEmoji, color: '#00a884', unread: 0,
+      id, name, emoji: DEFAULT_GROUP_EMOJI, image: newImage || '', color: '#00a884', unread: 0, admin: true,
       code: `VC-GRP-${Math.floor(1000 + Math.random() * 9000)}`,
       members: newMembers,
     }
@@ -553,18 +894,22 @@ export default function ChatPage({ onOpenSettings }) {
   }
 
   const joinGroup = () => {
+    if (groupLimitReached) {
+      showPlanLock(`The ${callPlan.plan.toUpperCase()} plan allows ${callPlan.groups} group. A subscription is required to create or join more groups.`)
+      return
+    }
     const raw = joinCode.trim()
     const code = (raw.includes('/') ? raw.split('/').filter(Boolean).pop() : raw).toUpperCase()
     if (code.length < 4) { setJoinError('Valid invite code daalein (e.g. VC-GRP-4821)'); return }
     const existing = groups.find((g) => g.code === code)
-    if (existing) { setJoinError('Aap already is group ke member hain'); return }
+    if (existing) { setJoinError('You are already a member of this group'); return }
     const id = Date.now()
     const group = {
-      id, name: 'Voice Group', emoji: '🌐', color: '#8B5CF6', unread: 0,
+      id, name: 'Voice Group', emoji: '🌐', color: '#8B5CF6', unread: 0, admin: false,
       code, members: [{ name: 'Aarav Sharma', lang: 'Urdu' }],
     }
     setGroups((prev) => [group, ...prev])
-    setMsgs((prev) => ({ ...prev, [id]: [{ id: id + 1, system: true, text: `Aap invite ${code} se group join kar liye`, time: now() }] }))
+    setMsgs((prev) => ({ ...prev, [id]: [{ id: id + 1, system: true, text: `You joined the group with invite ${code}`, time: now() }] }))
     setPrefs((prev) => ({ ...prev, [id]: makePrefs(group) }))
     setActiveId(id)
     setView('group')
@@ -576,8 +921,9 @@ export default function ChatPage({ onOpenSettings }) {
   /* ══ group settings ══ */
   const openSettings = () => {
     if (!active) return
+    if (active.admin === false) { showToast('Only the group admin can change settings'); return }
     setSettingsName(active.name)
-    setSettingsEmoji(active.emoji)
+    setSettingsImage(active.image || '')
     setSettingsMembers(active.members || [])
     setSettingsMemberInput('')
     setDeleteArm(false)
@@ -587,8 +933,12 @@ export default function ChatPage({ onOpenSettings }) {
   const addSettingsMember = () => {
     const name = settingsMemberInput.trim()
     if (!name) return
+    if (settingsMembers.length >= Number(callPlan.groupMembers || 4) - 1) {
+      showPlanLock(`The ${callPlan.plan.toUpperCase()} plan allows ${callPlan.groupMembers} people per group. A subscription is required to add more members.`)
+      return
+    }
     if (settingsMembers.some((m) => m.name.toLowerCase() === name.toLowerCase())) {
-      showToast('Member pehle se hai'); return
+      showToast('Member already exists'); return
     }
     const known = MEMBER_POOL.find((m) => m.name.toLowerCase() === name.toLowerCase())
     setSettingsMembers((prev) => [...prev, known || { name, lang: 'English' }])
@@ -597,9 +947,10 @@ export default function ChatPage({ onOpenSettings }) {
 
   const saveSettings = () => {
     if (!active) return
-    if (!settingsName.trim()) { showToast('Naam khali nahi ho sakta'); return }
+    if (active.admin === false) { showToast('Only the group admin can save settings'); return }
+    if (!settingsName.trim()) { showToast('Name cannot be empty'); return }
     setGroups((prev) => prev.map((g) => (g.id === active.id
-      ? { ...g, name: settingsName.trim(), emoji: settingsEmoji, members: settingsMembers }
+      ? { ...g, name: settingsName.trim(), emoji: g.emoji || DEFAULT_GROUP_EMOJI, image: settingsImage || '', members: settingsMembers }
       : g)))
     setSettingsOpen(false)
     showToast('Group updated ✓')
@@ -607,6 +958,7 @@ export default function ChatPage({ onOpenSettings }) {
 
   const deleteGroup = () => {
     if (!active) return
+    if (active.admin === false) { showToast('Only the group admin can delete the group'); return }
     if (!deleteArm) { setDeleteArm(true); return }
     const rest = groups.filter((g) => g.id !== active.id)
     setGroups(rest)
@@ -617,7 +969,7 @@ export default function ChatPage({ onOpenSettings }) {
     setMobileChat(false)
     setActiveId(rest[0]?.id ?? null)
     setDeleteArm(false)
-    showToast('Group delete ho gaya')
+    showToast('Group deleted')
   }
 
   /* ══ member profile + remove ══ */
@@ -639,6 +991,7 @@ export default function ChatPage({ onOpenSettings }) {
 
   const removeMember = () => {
     if (!active || !profileMember) return
+    if (active.admin === false) { showToast('Only the group admin can remove members'); return }
     if (!removeArm) { setRemoveArm(true); return }
     const name = profileMember.name
     setGroups((prev) => prev.map((g) => (g.id === active.id
@@ -670,7 +1023,7 @@ export default function ChatPage({ onOpenSettings }) {
       onKeyDown={(e) => { if (e.key === 'Enter') selectGroup(g.id) }}
     >
       <span className="cg-gd-ava">
-        <span className="cg-gd-avatar" style={{ background: GRADS[g.id % GRADS.length] }}>{g.emoji}</span>
+        {groupIcon(g, 'cg-gd-avatar')}
         {g.unread > 0 && <i className="cg-gd-unread">{g.unread}</i>}
       </span>
       <span className="cg-gd-info">
@@ -684,7 +1037,9 @@ export default function ChatPage({ onOpenSettings }) {
           <div className="cg-gd-menu" onClick={(e) => e.stopPropagation()}>
             <button onClick={() => { selectGroup(g.id); setGroupMenuId(null) }}><MessageSquare size={14} /> Open chat</button>
             <button onClick={() => { copyText(`https://voiceconverter.app/group/${g.code}`, 'Invite link'); setGroupMenuId(null) }}><Copy size={14} /> Copy invite</button>
-            <button onClick={() => openGroupSettings(g)}><Settings size={14} /> Group settings</button>
+            {g.admin !== false && (
+              <button onClick={() => openGroupSettings(g)}><Settings size={14} /> Group settings</button>
+            )}
           </div>
         )}
       </span>
@@ -710,12 +1065,20 @@ export default function ChatPage({ onOpenSettings }) {
       </div>
 
       <div className="cg-gd-body">
+        <div className={`cg-plan-banner ${callPlan.plan}`}>
+          <span>
+            <Crown size={12} /> {callPlan.plan.toUpperCase()} plan · {groups.length}/{callPlan.groups} groups · {callPlan.groupMembers} people per group
+          </span>
+          {callPlan.plan === 'free' && onOpenPricing && (
+            <button type="button" onClick={onOpenPricing}><Crown size={11} /> Buy subscription</button>
+          )}
+        </div>
         <p className="cg-gd-section">{groupsTab === 'unread' ? 'Unread' : 'Your Groups'} — {listedGroups.length}</p>
         {listedGroups.map(groupRow)}
         {listedGroups.length === 0 && (
           <div className="cg-gd-empty">
             <span>💬</span>
-            <p>{groupsTab === 'unread' ? 'Koi unread group nahi.' : 'Koi group nahi mila.'}</p>
+            <p>{groupsTab === 'unread' ? 'No unread groups.' : 'No groups found.'}</p>
             <button onClick={() => openCreate('create')}><Plus size={14} /> Create group</button>
           </div>
         )}
@@ -734,12 +1097,14 @@ export default function ChatPage({ onOpenSettings }) {
           <div className="cg-call-head">
             <span className="cg-call-live"><i /> Live</span>
             <span className="cg-call-title">
-              <em style={{ background: GRADS[callGroup.id % GRADS.length] }}>{callGroup.emoji}</em>
+              <em className={callGroup.image ? 'has-image' : ''} style={callGroup.image ? {} : { background: GRADS[callGroup.id % GRADS.length] }}>
+                {callGroup.image ? <img className="cg-icon-img" src={callGroup.image} alt="" /> : callGroup.emoji}
+              </em>
               {callGroup.name}
             </span>
             <span className="cg-call-time">{fmt(callSecs)}</span>
             {mediaError && <span className="cg-call-note"><MicOff size={10} /> {mediaError}</span>}
-            <span className="cg-call-tr"><Languages size={11} /> {pref?.myType || 'Urdu'} ↔ {pref?.theirRead || 'English'}</span>
+            <span className="cg-call-tr"><Languages size={11} /> {pref?.myType || 'Urdu'} ↔ auto</span>
             <div className="cg-call-head-btns">
               <button onClick={() => setCallExpanded((v) => !v)} title={callExpanded ? 'Minimize' : 'Expand'}>{callExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
               <button onClick={() => { setCallMinimized(true); setCallExpanded(false) }} title="Minimize call"><X size={15} /></button>
@@ -778,15 +1143,15 @@ export default function ChatPage({ onOpenSettings }) {
                     {[0, 1, 2, 3, 4].map((i) => <i key={i} style={{ animationDelay: `${i * 0.11}s` }} />)}
                   </span>
                   <p className="cg-call-voice-text"><i className="cg-live-dot" /> Voice connected · {callParticipants.length} in call</p>
-                  <p className="cg-call-voice-sub">Camera ya screen share on karein — chat saath chalti rahegi.</p>
+                  <p className="cg-call-voice-sub">Turn on camera or screen share — chat keeps running alongside.</p>
                 </div>
               )}
               {!callScreen && (
                 <div className="cg-call-caption">
                   <Languages size={10} />
                   <strong>{captionName}</strong>
-                  <span>{lastCaption?.original || 'Message bhejein — translation yahan live dikhega.'}</span>
-                  <em>→ {lastCaption?.translated || `${pref?.myType || 'Urdu'} ↔ ${pref?.theirRead || 'English'}`}</em>
+                  <span>{lastCaption?.original || 'Send a message — the translation appears here live.'}</span>
+                  <em>→ {lastCaption?.translated || `${pref?.myType || 'Urdu'} ↔ auto`}</em>
                 </div>
               )}
             </div>
@@ -806,7 +1171,7 @@ export default function ChatPage({ onOpenSettings }) {
                   <button className="cg-call-screen-start" onClick={toggleCallScreen}>
                     <ScreenShare size={18} />
                     <span>Share your screen</span>
-                    <small>Preview yahan dikhega</small>
+                    <small>Preview appears here</small>
                   </button>
                 )}
               </div>
@@ -855,6 +1220,32 @@ export default function ChatPage({ onOpenSettings }) {
 
   return (
     <div className="cg-root">
+      {planLock && (
+        <div className="cg-plan-lock" role="dialog" aria-modal="true" aria-label="Subscription required">
+          <div className="cg-plan-lock-card">
+            <span className="cg-plan-lock-icon"><Lock size={18} /></span>
+            <span className="cg-plan-lock-kicker"><Crown size={11} /> {callPlan.plan.toUpperCase()} plan limit</span>
+            <h3>Subscribe first</h3>
+            <p>{planLock}</p>
+            <ul className="cg-plan-lock-list">
+              <li><strong>Pro · $12</strong> — 10 groups · 50 members</li>
+              <li><strong>Team · $29</strong> — 50 groups · 200 members</li>
+            </ul>
+            <div className="cg-plan-lock-actions">
+              {onOpenPricing && (
+                <button
+                  type="button"
+                  className="cg-plan-buy"
+                  onClick={() => { setPlanLock(''); onOpenPricing() }}
+                >
+                  <Crown size={14} /> Buy subscription
+                </button>
+              )}
+              <button type="button" className="cg-plan-close" onClick={() => setPlanLock('')}>Not now</button>
+            </div>
+          </div>
+        </div>
+      )}
       {groupMenuId && <button className="cg-menu-backdrop" onClick={() => setGroupMenuId(null)} aria-label="Close menu" />}
       {/* ── app rail (Discord style) ── */}
       <aside className="cg-rail">
@@ -873,7 +1264,9 @@ export default function ChatPage({ onOpenSettings }) {
               title={g.name}
             >
               <span className="cg-rail-pill" />
-              <span className="cg-rail-icon" style={{ background: GRADS[g.id % GRADS.length] }}>{g.emoji}</span>
+              <span className="cg-rail-icon" style={g.image ? {} : { background: GRADS[g.id % GRADS.length] }}>
+                {g.image ? <img className="cg-icon-img" src={g.image} alt={g.name} /> : g.emoji}
+              </span>
               {g.unread > 0 && <span className="cg-rail-badge">{g.unread}</span>}
             </button>
           ))}
@@ -889,7 +1282,7 @@ export default function ChatPage({ onOpenSettings }) {
           {view === 'group' && active ? (
             <>
               <header className="cg-server-head">
-                <span className="cg-server-emoji" style={{ background: GRADS[active.id % GRADS.length] }}>{active.emoji}</span>
+                {groupIcon(active, 'cg-server-emoji')}
                 <div className="cg-server-meta">
                   <strong>{active.name}</strong>
                   <span>{active.code} · {groupMembers.length + 1} members</span>
@@ -902,19 +1295,25 @@ export default function ChatPage({ onOpenSettings }) {
 
                 <div className={`cg-voice-card ${call?.groupId === active.id ? 'on' : ''}`}>
                   <div className="cg-voice-head">
-                    <Volume2 size={12} /> Voice
-                    <em>{voiceSidebarPeople.length} joined</em>
+                    <span className="cg-voice-title"><Headphones size={13} /> Voice</span>
+                    <span className={`cg-voice-count ${voiceSidebarPeople.length ? 'live' : ''}`}>
+                      {voiceSidebarPeople.length ? <><i className="cg-live-dot" /> {voiceSidebarPeople.length} in call</> : '0 joined'}
+                    </span>
                   </div>
-                  <button className="cg-voice-join" onClick={() => joinVoice(active)}>
+                  <button
+                    className={`cg-voice-join ${call?.groupId === active.id ? 'connected' : ''}`}
+                    onClick={() => joinVoice(active)}
+                  >
                     {call?.groupId === active.id
-                      ? <><i className="cg-live-dot" /> Connected · {fmt(callSecs)}</>
-                      : <><Phone size={12} /> Join voice</>}
+                      ? <><i className="cg-live-dot" /> Connected <b>{fmt(callSecs)}</b></>
+                      : <><Phone size={13} /> Join voice</>}
                   </button>
-                  {voiceSidebarPeople.length > 0 ? (
+                  {voiceSidebarPeople.length > 0 && (
                     <div className="cg-voice-list">
                       {voiceSidebarPeople.map((p) => {
                         const member = p.me ? null : groupMembers.find((m) => m.name === p.name)
                         const memberIdx = member ? groupMembers.indexOf(member) : -1
+                        const speaking = p.speaking && !p.muted
                         return (
                           <div
                             className={`cg-voice-person ${member ? 'clickable' : ''}`}
@@ -930,26 +1329,38 @@ export default function ChatPage({ onOpenSettings }) {
                               }
                             }}
                           >
-                            <span className="cg-voice-pav" style={{ background: p.gradient }}>{initials(p.name)}</span>
-                            <span className="cg-voice-pname">{p.name}{p.me ? ' (You)' : ''}</span>
-                            {p.speaking && !p.muted && <span className="cg-voice-speaking">speaking</span>}
-                            {p.muted ? <MicOff size={11} className="cg-voice-mute" /> : <Volume2 size={11} className="cg-voice-snd" />}
+                            <span className={`cg-voice-pav ${speaking ? 'speaking' : ''}`} style={{ background: p.gradient }}>
+                              {initials(p.name)}
+                              {p.muted && <i className="cg-voice-muted-dot"><MicOff size={8} /></i>}
+                            </span>
+                            <span className="cg-voice-pmeta">
+                              <span className="cg-voice-pname">{p.name}{p.me ? ' (You)' : ''}</span>
+                              <span className="cg-voice-plang">{p.lang}{speaking ? ' · speaking' : p.muted ? ' · muted' : ''}</span>
+                            </span>
+                            {p.muted
+                              ? <span className="cg-voice-tag mute"><MicOff size={10} /></span>
+                              : <span className={`cg-voice-tag ${speaking ? 'live' : ''}`}><Volume2 size={10} /></span>}
                           </div>
                         )
                       })}
                     </div>
-                  ) : <p className="cg-voice-empty">No one is in voice yet.</p>}
+                  )}
                 </div>
 
                 <div className="cg-side-labelrow">
                   <p className="cg-side-label">Members — {groupMembers.length + 1}</p>
-                  <button onClick={openSettings} title="Group settings"><Settings size={12} /></button>
+                  {active?.admin !== false && (
+                    <button onClick={openSettings} title="Group settings"><Settings size={12} /></button>
+                  )}
                 </div>
                 <div className="cg-members-list">
                   <div className="cg-member-row">
                     <span className="cg-member-ava me">{initials(meName)}</span>
-                    <span className="cg-member-info"><strong>{meName} <em>you</em></strong><span>Admin</span></span>
-                    <Crown size={12} className="cg-crown" />
+                    <span className="cg-member-info">
+                      <strong>{meName} <em>you</em></strong>
+                      <span>{active?.admin !== false ? 'Admin' : 'Member'}</span>
+                    </span>
+                    {active?.admin !== false && <Crown size={12} className="cg-crown" />}
                   </div>
                   {groupMembers.map((m, i) => {
                     const inVoice = activePresence.includes(m.name)
@@ -975,35 +1386,37 @@ export default function ChatPage({ onOpenSettings }) {
                           <span>{m.lang}{inVoice ? ' · in voice' : ''}</span>
                         </span>
                         {inVoice ? <Volume2 size={11} className="cg-member-voice" /> : <span className="cg-member-status" />}
-                        <button
-                          type="button"
-                          className="cg-member-del"
-                          title={`Remove ${m.name} from group`}
-                          aria-label={`Remove ${m.name} from group`}
-                          onClick={(e) => { e.stopPropagation(); openMemberProfile(m, i, true) }}
-                        >
-                          <Trash2 size={11} />
-                        </button>
+                        {active?.admin !== false && (
+                          <button
+                            type="button"
+                            className="cg-member-del"
+                            title={`Remove ${m.name} from group`}
+                            aria-label={`Remove ${m.name} from group`}
+                            onClick={(e) => { e.stopPropagation(); openMemberProfile(m, i, true) }}
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        )}
                       </div>
                     )
                   })}
                 </div>
 
                 <button className="cg-side-create" onClick={copyInvite}><Copy size={13} /> Copy invite link</button>
-                <button className="cg-side-create ghost" onClick={openSettings}><Settings size={13} /> Group settings</button>
+                {active?.admin !== false && (
+                  <button className="cg-side-create ghost" onClick={openSettings}><Settings size={13} /> Group settings</button>
+                )}
               </div>
             </>
           ) : (
             <>
-              <div className="cg-side-search">
-                <Search size={14} />
-                <input
-                  value={sidebarQuery}
-                  onChange={(e) => setSidebarQuery(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && filteredGroups[0]) selectGroup(filteredGroups[0].id) }}
-                  placeholder="Find a group"
-                />
-                {sidebarQuery && <button onClick={() => setSidebarQuery('')} aria-label="Clear"><X size={12} /></button>}
+              <div className={`cg-plan-banner ${callPlan.plan}`}>
+                <span>
+                  <Crown size={12} /> {callPlan.plan.toUpperCase()} · {groups.length}/{callPlan.groups} groups · {callPlan.groupMembers} people
+                </span>
+                {callPlan.plan === 'free' && onOpenPricing && (
+                  <button type="button" onClick={onOpenPricing}><Crown size={11} /> Buy subscription</button>
+                )}
               </div>
 
               <nav className="cg-quick">
@@ -1026,7 +1439,9 @@ export default function ChatPage({ onOpenSettings }) {
                 <div className="cg-side-list">
                   {filteredGroups.map((g) => (
                     <button key={g.id} className="cg-side-item" onClick={() => selectGroup(g.id)}>
-                      <span className="cg-side-emoji" style={{ background: GRADS[g.id % GRADS.length] }}>{g.emoji}</span>
+                      <span className="cg-side-emoji" style={g.image ? {} : { background: GRADS[g.id % GRADS.length] }}>
+                        {g.image ? <img className="cg-icon-img" src={g.image} alt={g.name} /> : g.emoji}
+                      </span>
                       <span className="cg-side-info">
                         <span className="cg-side-name">{g.name}</span>
                         <span className="cg-side-sub">{g.members.length + 1} members · {g.code}</span>
@@ -1034,12 +1449,7 @@ export default function ChatPage({ onOpenSettings }) {
                       {g.unread > 0 && <span className="cg-side-badge">{g.unread}</span>}
                     </button>
                   ))}
-                  {filteredGroups.length === 0 && <p className="cg-side-empty">Koi group nahi mila.</p>}
-                </div>
-
-                <div className="cg-side-info-card">
-                  <div className="cg-side-info-top"><Sparkles size={12} /> Multilingual groups</div>
-                  <p>Har group ki apni language setup — messages sabko unki zabaan me milte hain.</p>
+                  {filteredGroups.length === 0 && <p className="cg-side-empty">No groups found.</p>}
                 </div>
 
                 <button className="cg-side-create" onClick={() => openCreate('create')}><Plus size={14} /> Create group</button>
@@ -1053,7 +1463,9 @@ export default function ChatPage({ onOpenSettings }) {
               <div className="cg-call-dock-info">
                 <span className="cg-live-dot" />
                 <div>
-                  <strong>{callGroup.emoji} {callGroup.name}</strong>
+                  <strong className="cg-dock-title">
+                    {groupIcon(callGroup, 'cg-dock-ic')} {callGroup.name}
+                  </strong>
                   <span>{fmt(callSecs)} · Voice connected</span>
                 </div>
               </div>
@@ -1068,7 +1480,10 @@ export default function ChatPage({ onOpenSettings }) {
             <span className="cg-user-ava" style={{ background: 'linear-gradient(135deg,#00a884,#22d3ee)' }}>{initials(meName)}</span>
             <div className="cg-user-meta">
               <strong>{meName}</strong>
-              <span><i className={`cg-user-dot ${deafened ? 'dnd' : 'online'}`} />{deafened ? 'Deafened' : muted ? 'Muted' : 'Online'}</span>
+              <span>
+                <i className={`cg-user-dot ${deafened ? 'dnd' : 'online'}`} />
+                {deafened ? 'Deafened' : muted ? 'Muted' : 'Online'}
+              </span>
             </div>
             <div className="cg-user-btns">
               <button
@@ -1081,7 +1496,7 @@ export default function ChatPage({ onOpenSettings }) {
                 onClick={() => { setDeafened((v) => !v); showToast(deafened ? 'Audio on' : 'Deafened') }}
                 title={deafened ? 'Undeafen' : 'Deafen'}
               ><Headphones size={15} /></button>
-              <button onClick={() => (onOpenSettings ? onOpenSettings() : showToast('Settings navbar se open karein'))} title="Settings"><Settings size={15} /></button>
+              <button onClick={() => (onOpenSettings ? onOpenSettings() : showToast('Open Settings from the navbar'))} title="Settings"><Settings size={15} /></button>
             </div>
           </div>
         </aside>
@@ -1092,12 +1507,17 @@ export default function ChatPage({ onOpenSettings }) {
             <>
               <header className="cg-chat-head">
                 <button className="cg-chat-back" onClick={() => setMobileChat(false)} aria-label="Back"><ArrowLeft size={18} /></button>
-                <span className="cg-chat-emoji" style={{ background: GRADS[active.id % GRADS.length] }}>{active.emoji}</span>
+                {groupIcon(active, 'cg-chat-emoji')}
                 <div className="cg-chat-title">
                   <strong>{active.name}</strong>
                   <span>{groupMembers.length + 1} members · {active.code}</span>
                 </div>
                 <div className="cg-chat-actions">
+                  {active.admin === false && (
+                    <span className="cg-admin-chip" title="Only the group admin can change settings">
+                      <Lock size={11} /> Admin only
+                    </span>
+                  )}
                   <button
                     className={call?.groupId === active.id ? 'on' : ''}
                     onClick={() => joinVoice(active)}
@@ -1108,7 +1528,9 @@ export default function ChatPage({ onOpenSettings }) {
                     onClick={() => { setChatSearchOpen((v) => !v); setChatSearch('') }}
                     title="Search in chat"
                   ><Search size={17} /></button>
-                  <button onClick={openSettings} title="Group settings"><Settings size={17} /></button>
+                  {active.admin !== false && (
+                    <button onClick={openSettings} title="Group settings"><Settings size={17} /></button>
+                  )}
                 </div>
               </header>
 
@@ -1117,7 +1539,7 @@ export default function ChatPage({ onOpenSettings }) {
               {chatSearchOpen && (
                 <div className="cg-searchbar">
                   <Search size={14} />
-                  <input autoFocus value={chatSearch} onChange={(e) => setChatSearch(e.target.value)} placeholder="Chat me search karein..." />
+                  <input autoFocus value={chatSearch} onChange={(e) => setChatSearch(e.target.value)} placeholder="Search in chat..." />
                   {chatSearch && <span className="cg-search-count">{visibleMessages.length}</span>}
                   <button onClick={() => { setChatSearchOpen(false); setChatSearch('') }}><X size={13} /></button>
                 </div>
@@ -1129,36 +1551,32 @@ export default function ChatPage({ onOpenSettings }) {
                   <button className={`cg-switch ${pref?.enabled ? 'on' : ''}`} onClick={() => setPref('enabled', !pref?.enabled)} aria-label="Toggle translation"><span /></button>
                 </div>
                 <div className="cg-tr-row">
-                  <span className="cg-tr-role">Aap likhenge</span>
-                  <select value={pref?.myType || 'Urdu'} onChange={(e) => setPref('myType', e.target.value)}>
+                  <span className="cg-tr-role">You write in</span>
+                  <select value={pref?.myType || 'Urdu'} onChange={(e) => setPref('myType', e.target.value)} title="Aap apni language chunein">
                     {LANGS.map((l) => <option key={l} value={l}>{l}</option>)}
                   </select>
                   <ArrowRight size={13} className="cg-tr-arrow" />
-                  <span className="cg-tr-role">Unhe milega</span>
-                  <select value={pref?.theirRead || 'English'} onChange={(e) => setPref('theirRead', e.target.value)}>
-                    {LANGS.map((l) => <option key={l} value={l}>{l}</option>)}
-                  </select>
+                  <span className="cg-tr-role">They get</span>
+                  <span className="cg-tr-auto">Auto · their language</span>
                 </div>
                 <div className="cg-tr-row">
-                  <span className="cg-tr-role">Wo likhenge</span>
-                  <select value={pref?.theirType || 'English'} onChange={(e) => setPref('theirType', e.target.value)}>
-                    {LANGS.map((l) => <option key={l} value={l}>{l}</option>)}
-                  </select>
+                  <span className="cg-tr-role">They write in</span>
+                  <span className="cg-tr-auto">Auto-detect</span>
                   <ArrowRight size={13} className="cg-tr-arrow" />
-                  <span className="cg-tr-role">Aapko milega</span>
-                  <select value={pref?.myRead || 'Urdu'} onChange={(e) => setPref('myRead', e.target.value)}>
+                  <span className="cg-tr-role">You get</span>
+                  <select value={pref?.myRead || 'Urdu'} onChange={(e) => setPref('myRead', e.target.value)} title="Unki messages kis language me chahiye">
                     {LANGS.map((l) => <option key={l} value={l}>{l}</option>)}
                   </select>
                 </div>
-                <p className="cg-tr-note">Message apni zabaan me likhein — sabko unki zabaan me milega.</p>
+                <p className="cg-tr-note">Choose your language — everyone hears their own, and their messages are translated into yours.</p>
               </div>
 
               <div className="cg-msgs" ref={listRef}>
                 {visibleMessages.length === 0 ? (
                   <div className="cg-empty-chat">
                     <div className="cg-empty-ic">{chatSearch ? '🔍' : '👋'}</div>
-                    <p>{chatSearch ? 'Kuch nahi mila' : 'Chat shuru karein'}</p>
-                    <span>{chatSearch ? 'Doosra keyword try karein.' : `${active.name} me pehla message bhejein — translation auto chalega.`}</span>
+                    <p>{chatSearch ? 'No results found' : 'Start a chat'}</p>
+                    <span>{chatSearch ? 'Try another keyword.' : `Send the first message to ${active.name} — translation runs automatically.`}</span>
                   </div>
                 ) : (
                   <>
@@ -1177,19 +1595,24 @@ export default function ChatPage({ onOpenSettings }) {
                           <div className="cg-bubble">
                             {m.original !== undefined && (
                               <>
-                                <p className="cg-text">{m.me ? m.original : (showOriginal[m.id] ? m.original : m.translated)}</p>
+                                <p className="cg-text">{m.me ? m.original : (showOriginal[m.id] ? m.original : (translationFor(m) || m.translated || m.original))}</p>
                                 {!m.me ? (
-                                  <button className="cg-orig-btn" onClick={() => setShowOriginal((s) => ({ ...s, [m.id]: !s[m.id] }))}>
-                                    <Languages size={10} /> {showOriginal[m.id] ? 'Translated dekhein' : 'Original dekhein'}
-                                  </button>
+                                  <>
+                                    <button className="cg-orig-btn" onClick={() => setShowOriginal((s) => ({ ...s, [m.id]: !s[m.id] }))}>
+                                      <Languages size={10} /> {showOriginal[m.id] ? `View translation (${pref?.myRead})` : `View original (${detectLang(m.original)})`}
+                                    </button>
+                                    {pref?.enabled && (
+                                      <span className="cg-tr-tag"><Languages size={9} /> {detectLang(m.original)} (auto) → {pref.myRead}</span>
+                                    )}
+                                  </>
                                 ) : (
-                                  <span className="cg-tr-tag"><Languages size={9} /> {pref?.myType} → {pref?.theirRead}</span>
+                                  <span className="cg-tr-tag"><Languages size={9} /> {pref?.myType} → Auto (their language)</span>
                                 )}
                               </>
                             )}
                             {m.text && <p className="cg-text">{m.text}</p>}
                             {m.me && m.text && pref?.enabled && (
-                              <span className="cg-tr-tag"><Languages size={9} /> {pref.myType} → {pref.theirRead}</span>
+                              <span className="cg-tr-tag"><Languages size={9} /> {pref.myType} → Auto (their language)</span>
                             )}
                             {m.image && <img className="cg-img" src={m.image} alt={m.name || 'attachment'} />}
                             {m.voice && (
@@ -1219,7 +1642,7 @@ export default function ChatPage({ onOpenSettings }) {
                     {typing && (
                       <div className="cg-typing">
                         <span className="cg-typing-av"><Users size={12} /></span>
-                        <span className="cg-typing-txt">koi type kar raha hai</span>
+                        <span className="cg-typing-txt">someone is typing</span>
                         <span className="cg-typing-dots"><i /><i /><i /></span>
                       </div>
                     )}
@@ -1269,8 +1692,8 @@ export default function ChatPage({ onOpenSettings }) {
           ) : (
             <div className="cg-no-group">
               <span className="cg-no-ic">💬</span>
-              <h2>Koi group select karein</h2>
-              <p>Left side se group choose karein ya naya multilingual group banayein.</p>
+              <h2>Select a group</h2>
+              <p>Choose a group from the left or create a new multilingual group.</p>
               <button onClick={() => openCreate('create')}><Plus size={15} /> Create group</button>
             </div>
           )}
@@ -1318,20 +1741,28 @@ export default function ChatPage({ onOpenSettings }) {
                 <div className="cg-profile-row"><span>Status</span><strong>{profileMember.inVoice ? 'In voice channel' : 'In member list'}</strong></div>
               </div>
 
-              <div className="cg-profile-actions">
-                <button
-                  className={`cg-profile-remove ${removeArm ? 'arm' : ''}`}
-                  onClick={removeMember}
-                >
-                  <Trash2 size={14} /> {removeArm ? 'Confirm remove?' : 'Remove from group'}
-                </button>
-              </div>
+              {active?.admin !== false ? (
+                <>
+                  <div className="cg-profile-actions">
+                    <button
+                      className={`cg-profile-remove ${removeArm ? 'arm' : ''}`}
+                      onClick={removeMember}
+                    >
+                      <Trash2 size={14} /> {removeArm ? 'Confirm remove?' : 'Remove from group'}
+                    </button>
+                  </div>
 
-              <p className={`cg-profile-hint ${removeArm ? 'warn' : ''}`}>
-                {removeArm
-                  ? `Click “Confirm remove?” again to remove ${profileMember.name} from the group, member list, and voice.`
-                  : `${profileMember.name} is in the ${active?.name || 'group'} member list. Removing will delete them from this group.`}
-              </p>
+                  <p className={`cg-profile-hint ${removeArm ? 'warn' : ''}`}>
+                    {removeArm
+                      ? `Click “Confirm remove?” again to remove ${profileMember.name} from the group, member list, and voice.`
+                      : `${profileMember.name} is in the ${active?.name || 'group'} member list. Removing will delete them from this group.`}
+                  </p>
+                </>
+              ) : (
+                <p className="cg-profile-hint">
+                  <Lock size={11} /> Only the group admin can remove members.
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -1346,7 +1777,7 @@ export default function ChatPage({ onOpenSettings }) {
                 <span className="cg-modal-ic"><Users size={18} /></span>
                 <div>
                   <h3>New group</h3>
-                  <p>Discord-style multilingual group banayein</p>
+                  <p>Create a Discord-style multilingual group</p>
                 </div>
               </div>
               <button className="cg-modal-x" onClick={() => setCreateOpen(false)}><X size={17} /></button>
@@ -1360,10 +1791,20 @@ export default function ChatPage({ onOpenSettings }) {
             {createTab === 'create' ? (
               <div className="cg-modal-body">
                 <label className="cg-f-label">Group icon</label>
-                <div className="cg-emoji-grid">
-                  {EMOJIS_GROUP.map((em) => (
-                    <button key={em} className={newEmoji === em ? 'on' : ''} onClick={() => setNewEmoji(em)}>{em}</button>
-                  ))}
+                <div className="cg-icon-upload">
+                  <button type="button" className="cg-icon-pick" onClick={() => newIconRef.current?.click()}>
+                    <ImageIcon size={14} /> {newImage ? 'Change image' : 'Upload image'}
+                  </button>
+                  {newImage && (
+                    <>
+                      <span className="cg-icon-thumb"><img src={newImage} alt="Group" /></span>
+                      <button type="button" className="cg-icon-clear" onClick={() => setNewImage('')}>
+                        <X size={12} /> Remove
+                      </button>
+                    </>
+                  )}
+                  <input type="file" accept="image/*" hidden ref={newIconRef} onChange={onNewIcon} />
+                  <small className="cg-icon-hint">A square image works best — it is cropped automatically</small>
                 </div>
 
                 <label className="cg-f-label">Group name</label>
@@ -1375,7 +1816,7 @@ export default function ChatPage({ onOpenSettings }) {
                     value={memberInput}
                     onChange={(e) => setMemberInput(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addNewMember() } }}
-                    placeholder="Username likhein (e.g. Aarav Sharma)"
+                    placeholder="Enter a username (e.g. Aarav Sharma)"
                   />
                   <button onClick={addNewMember}><UserPlus size={14} /> Add</button>
                 </div>
@@ -1389,21 +1830,6 @@ export default function ChatPage({ onOpenSettings }) {
                     ))}
                   </div>
                 )}
-                <div className="cg-suggest">
-                  <span>Try:</span>
-                  {MEMBER_POOL.slice(0, 4).map((m) => (
-                    <button key={m.name} onClick={() => addNewMember(m.name)}>{m.name.split(' ')[0]}</button>
-                  ))}
-                </div>
-
-                <div className="cg-preview">
-                  <span className="cg-preview-ic" style={{ background: GRADS[(newEmoji.length + 2) % GRADS.length] }}>{newEmoji}</span>
-                  <div className="cg-preview-info">
-                    <strong>{newName || 'Your group name'}</strong>
-                    <span>{newMembers.length + 1} members · aap admin hain</span>
-                  </div>
-                  <span className="cg-preview-code">Auto invite code</span>
-                </div>
 
                 <div className="cg-modal-actions">
                   <button className="cg-btn ghost" onClick={() => setCreateOpen(false)}>Cancel</button>
@@ -1413,7 +1839,7 @@ export default function ChatPage({ onOpenSettings }) {
             ) : (
               <div className="cg-modal-body">
                 <div className="cg-join-hero"><Link2 size={22} /></div>
-                <p className="cg-join-hint">Group ka invite code paste karein — jaise Discord invite.</p>
+                <p className="cg-join-hint">Paste the group invite code — just like a Discord invite.</p>
                 <label className="cg-f-label">Invite code / link</label>
                 <input
                   className="cg-f-input"
@@ -1424,7 +1850,7 @@ export default function ChatPage({ onOpenSettings }) {
                   autoFocus
                 />
                 {joinError && <p className="cg-error">{joinError}</p>}
-                <div className="cg-join-tip"><Users size={13} /> Invite code group ke sidebar me milta hai.</div>
+                <div className="cg-join-tip"><Users size={13} /> The invite code is in the group sidebar.</div>
                 <div className="cg-modal-actions">
                   <button className="cg-btn ghost" onClick={() => setCreateOpen(false)}>Cancel</button>
                   <button className="cg-btn primary" onClick={joinGroup}><ArrowRight size={15} /> Join group</button>
@@ -1435,8 +1861,8 @@ export default function ChatPage({ onOpenSettings }) {
         </div>
       )}
 
-      {/* ── group settings modal ── */}
-      {settingsOpen && active && (
+      {/* ── group settings modal (sirf admin) ── */}
+      {settingsOpen && active && active.admin !== false && (
         <div className="cg-modal-back" onClick={() => setSettingsOpen(false)}>
           <div className="cg-modal" onClick={(e) => e.stopPropagation()}>
             <div className="cg-modal-head">
@@ -1452,7 +1878,9 @@ export default function ChatPage({ onOpenSettings }) {
 
             <div className="cg-modal-body">
               <div className="cg-preview">
-                <span className="cg-preview-ic" style={{ background: GRADS[active.id % GRADS.length] }}>{settingsEmoji}</span>
+                <span className="cg-preview-ic" style={settingsImage ? {} : { background: GRADS[active.id % GRADS.length] }}>
+                  {settingsImage ? <img className="cg-icon-img" src={settingsImage} alt="Group" /> : (active.emoji || DEFAULT_GROUP_EMOJI)}
+                </span>
                 <div className="cg-preview-info">
                   <strong>{settingsName || active.name}</strong>
                   <span>{settingsMembers.length + 1} members</span>
@@ -1461,10 +1889,20 @@ export default function ChatPage({ onOpenSettings }) {
               </div>
 
               <label className="cg-f-label">Group icon</label>
-              <div className="cg-emoji-grid">
-                {EMOJIS_GROUP.map((em) => (
-                  <button key={em} className={settingsEmoji === em ? 'on' : ''} onClick={() => setSettingsEmoji(em)}>{em}</button>
-                ))}
+              <div className="cg-icon-upload">
+                <button type="button" className="cg-icon-pick" onClick={() => settingsIconRef.current?.click()}>
+                  <ImageIcon size={14} /> {settingsImage ? 'Change image' : 'Upload image'}
+                </button>
+                {settingsImage && (
+                  <>
+                    <span className="cg-icon-thumb"><img src={settingsImage} alt="Group" /></span>
+                    <button type="button" className="cg-icon-clear" onClick={() => setSettingsImage('')}>
+                      <X size={12} /> Remove
+                    </button>
+                  </>
+                )}
+                <input type="file" accept="image/*" hidden ref={settingsIconRef} onChange={onSettingsIcon} />
+                <small className="cg-icon-hint">A square image works best — it is cropped automatically</small>
               </div>
 
               <label className="cg-f-label">Group name</label>
@@ -1476,7 +1914,7 @@ export default function ChatPage({ onOpenSettings }) {
                   value={settingsMemberInput}
                   onChange={(e) => setSettingsMemberInput(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSettingsMember() } }}
-                  placeholder="Username add karein..."
+                  placeholder="Add a username..."
                 />
                 <button onClick={addSettingsMember}><UserPlus size={14} /> Add</button>
               </div>
@@ -1493,7 +1931,7 @@ export default function ChatPage({ onOpenSettings }) {
                     <button className="cg-smember-x" onClick={() => setSettingsMembers((prev) => prev.filter((x) => x.name !== m.name))} title="Remove"><X size={12} /></button>
                   </div>
                 ))}
-                {settingsMembers.length === 0 && <p className="cg-smember-empty">Abhi koi member nahi — username add karein.</p>}
+                {settingsMembers.length === 0 && <p className="cg-smember-empty">No members yet — add a username.</p>}
               </div>
 
               <div className="cg-invite-box">
@@ -1505,7 +1943,7 @@ export default function ChatPage({ onOpenSettings }) {
               <div className="cg-danger">
                 <div>
                   <strong>Delete group</strong>
-                  <span>Saare messages hamesha ke liye hat jayenge.</span>
+                  <span>All messages will be removed permanently.</span>
                 </div>
                 <button className={deleteArm ? 'arm' : ''} onClick={deleteGroup}>
                   <Trash2 size={13} /> {deleteArm ? 'Confirm delete?' : 'Delete'}

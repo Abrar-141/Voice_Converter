@@ -31,6 +31,12 @@ app.use('/api/reviews', require('./src/routes/reviews'))
 app.use('/api/infosections', require('./src/routes/infosections'))
 app.use('/api/homepictures', require('./src/routes/homepictures'))
 app.use('/api/languages', require('./src/routes/languages'))
+app.use('/api/translate', require('./src/routes/translate'))
+app.use('/api/settings', require('./src/routes/settings'))
+app.use('/api/billing', require('./src/routes/billing'))
+app.use('/api/meetings', require('./src/routes/meetings'))
+app.use('/api/chat', require('./src/routes/chatstate'))
+app.use('/api/groupchat', require('./src/routes/groupchat'))
 app.use('/api/auth', require('./src/routes/auth'))
 
 app.get('/health', (req, res) => {

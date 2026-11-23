@@ -6,7 +6,13 @@ import apiClient from '../../api/client'
 import '../../css/Login.css'
 
 export default function Login({ onAuthed }) {
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(() => {
+    try {
+      return localStorage.getItem('vc_last_email')
+        || JSON.parse(localStorage.getItem('vc_user') || 'null')?.email
+        || ''
+    } catch { return '' }
+  })
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(true)
   const [showPass, setShowPass] = useState(false)
@@ -16,9 +22,10 @@ export default function Login({ onAuthed }) {
 
   const validate = () => {
     const e = {}
-    const fullEmail = email.includes('@') ? email.trim() : `${email.trim()}@gmail.com`
-    if (!email.trim()) e.email = 'Email is required'
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fullEmail)) e.email = 'Enter a valid email'
+    const value = email.trim()
+    if (!value) e.email = 'Email or username is required'
+    else if (value.includes('@') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) e.email = 'Enter a valid email'
+    else if (!value.includes('@') && value.length < 3) e.email = 'Enter your email or account name'
     if (!password) e.password = 'Password is required'
     else if (password.length < 6) e.password = 'Password must be at least 6 characters'
     setErrors(e)
@@ -31,10 +38,10 @@ export default function Login({ onAuthed }) {
     setIsSubmitting(true)
     setFormError('')
     try {
-      const fullEmail = email.includes('@') ? email.trim() : `${email.trim()}@gmail.com`
-      const { data } = await apiClient.post('/api/auth/login', { email: fullEmail, password })
+      const { data } = await apiClient.post('/api/auth/login', { email: email.trim(), password })
       localStorage.setItem('vc_token', data.token)
       localStorage.setItem('vc_user', JSON.stringify(data.user))
+      localStorage.setItem('vc_last_email', data.user.email || email.trim())
       setIsSubmitting(false)
       onAuthed && onAuthed(data.user)
     } catch (err) {
@@ -49,8 +56,7 @@ export default function Login({ onAuthed }) {
       <input type="email" tabIndex={-1} readOnly aria-hidden="true" autoComplete="username" className="auth-hidden" />
       <Field
         icon={Mail} type="text" name="email" autoComplete="off"
-        placeholder="yourname"
-        suffix="@gmail.com"
+        placeholder="Email or username"
         value={email}
         onChange={(e) => { setEmail(e.target.value); setErrors(p => ({ ...p, email: '' })); setFormError('') }}
         error={errors.email}

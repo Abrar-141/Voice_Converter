@@ -637,7 +637,7 @@
 .wmap-section {
   position: relative; z-index: 1;
   padding: 6rem 1.5rem;
-  background: #030712;
+  background: linear-gradient(180deg, #0b3576, #0b3f9e 55%, #0b3576);
   overflow: hidden;
 }
 .wmap-section::before {
@@ -708,7 +708,7 @@
 .sim-section {
   position: relative; z-index: 1;
   padding: 6rem 1.5rem;
-  background: #030712;
+  background: linear-gradient(180deg, #0b3576, #0b3f9e 55%, #0b3576);
   overflow: hidden;
 }
 .sim-section::before {
@@ -1000,3 +1000,376 @@
 @media (max-width: 480px) {
   .vc-auth-card { padding: 1.5rem; }
 }
+
+/* -- clickable welcome voice (Hindi / English) -- */
+.vc-caller {
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.18s ease, color 0.18s ease;
+}
+.vc-caller:hover { transform: translateY(-2px); color: #1d4ed8; }
+.vc-caller:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 5px; border-radius: 14px; }
+.vc-caller.speaking { color: #1d4ed8; }
+.vc-caller .vc-avatar { position: relative; }
+.vc-caller.speaking .vc-avatar { animation: vcSpeakPulse 1.1s ease-in-out infinite; }
+.vc-caller.speaking .vc-avatar::before {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+  border: 2px solid rgba(29, 78, 216, 0.45);
+  animation: vcRingOut 1.2s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes vcSpeakPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@keyframes vcRingOut { 0% { opacity: 0.85; transform: scale(0.92); } 100% { opacity: 0; transform: scale(1.4); } }
+.vc-wave.live .vc-bar { animation-duration: 0.55s; }
+.vc-voice-caption {
+  margin: 0.65rem 0 0;
+  min-height: 1.15em;
+  text-align: center;
+  font-size: 0.74rem;
+  font-weight: 650;
+  color: #7c8aa5;
+  transition: color 0.2s ease;
+}
+.vc-voice-caption.show { color: #1d4ed8; }
+
+/* App Demo button ï¿½ red */
+.vc-btn-demo {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  border: 1px solid transparent;
+  color: #ffffff;
+  box-shadow: 0 10px 24px rgba(239, 68, 68, 0.32);
+}
+.vc-btn-demo:hover {
+  background: linear-gradient(135deg, #f87171, #dc2626);
+  color: #ffffff;
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px rgba(239, 68, 68, 0.42);
+}
+.vc-btn-demo svg { color: #ffffff; }
+
+/* -- simulator section: readable colours on the blue background -- */
+.sim-panel { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.18); }
+.sim-panel-name { color: #f1f5f9; }
+.sim-status { color: #cbd5e1; }
+.sim-status.active { color: #93c5fd; }
+.sim-dot { background: #94a3b8; }
+.sim-bar { opacity: 0.5; }
+.sim-bubble { color: #e2e8f0; background: rgba(255, 255, 255, 0.09); border-color: rgba(255, 255, 255, 0.16); }
+.sim-lang-badge { color: #e2e8f0; background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.24); }
+.sim-chip { color: #c4b5fd; background: rgba(139, 92, 246, 0.2); border-color: rgba(139, 92, 246, 0.45); }
+.sim-switch { color: #dbeafe; background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.22); }
+.sim-switch:hover { color: #ffffff; border-color: rgba(147, 197, 253, 0.6); }
+.sim-stat { color: #dbeafe; background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.22); }
+.sim-trigger { background: linear-gradient(135deg, #3b82f6, #8b5cf6); }
+
+/* App Demo ï¿½ simulator section ke neeche */
+
+
+
+
+/* ----------------------------------------------------------
+   LANDING PAGE ï¿½ theme-aware section backgrounds
+   blue theme ? blue ï¿½ light theme ? white
+   ---------------------------------------------------------- */
+
+/* blue (default) theme: simulator/world-map text readable */
+.wmap-sub { color: #cbd5e1; }
+.wmap-stat { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.18); }
+.wmap-stat span:last-child { color: #cbd5e1; }
+.wmap-wrap { border-color: rgba(99, 102, 241, 0.35); }
+
+/* light theme: white sections with light-blue accents + dark text */
+[data-mode="light"] .wmap-section,
+[data-mode="light"] .sim-section,
+[data-mode="light"] .lt-section {
+  background: #ffffff;
+}
+[data-mode="light"] .wmap-section::before,
+[data-mode="light"] .sim-section::before {
+  background:
+    radial-gradient(ellipse 55% 60% at 25% 50%, rgba(37, 99, 235, 0.07) 0%, transparent 70%),
+    radial-gradient(ellipse 55% 60% at 75% 50%, rgba(139, 92, 246, 0.07) 0%, transparent 70%);
+}
+[data-mode="light"] .lt-glow { opacity: 0.35; }
+
+[data-mode="light"] .wmap-title,
+[data-mode="light"] .sim-title,
+[data-mode="light"] .lt-title { color: #13306b; }
+[data-mode="light"] .wmap-sub,
+[data-mode="light"] .lt-text { color: #33517f; }
+
+[data-mode="light"] .wmap-badge,
+[data-mode="light"] .sim-badge,
+[data-mode="light"] .lt-badge {
+  background: #e0f7fa;
+  border-color: #67e8f9;
+  color: #0e7490;
+}
+
+[data-mode="light"] .wmap-wrap {
+  background: #f4f9ff;
+  border-color: #cfe0ff;
+  box-shadow: 0 0 0 1px #e2edff, 0 18px 40px rgba(29, 78, 216, 0.08);
+}
+[data-mode="light"] .wmap-stat {
+  background: #ffffff;
+  border-color: #cfe0ff;
+}
+[data-mode="light"] .wmap-stat span:last-child { color: #46679e; }
+
+/* simulator */
+[data-mode="light"] .sim-panel { background: #f4f9ff; border-color: #cfe0ff; }
+[data-mode="light"] .sim-panel-name { color: #13306b; }
+[data-mode="light"] .sim-status { color: #46679e; }
+[data-mode="light"] .sim-status.active { color: #1d4ed8; }
+[data-mode="light"] .sim-dot { background: #94a3b8; }
+[data-mode="light"] .sim-bubble {
+  background: #ffffff;
+  border-color: #dbe7fb;
+  color: #13306b;
+}
+[data-mode="light"] .sim-bubble.left { border-color: #bfdbfe; }
+[data-mode="light"] .sim-bubble.right { border-color: #ddd6fe; }
+[data-mode="light"] .sim-cursor { color: #1d4ed8; }
+[data-mode="light"] .sim-lang-badge {
+  background: #eef6ff;
+  border-color: #cfe0ff;
+  color: #33517f;
+}
+[data-mode="light"] .sim-latency {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #0369a1;
+}
+[data-mode="light"] .sim-chip {
+  background: #ede9fe;
+  border-color: #c4b5fd;
+  color: #6d28d9;
+}
+[data-mode="light"] .sim-switch {
+  background: #ffffff;
+  border-color: #cfe0ff;
+  color: #33517f;
+}
+[data-mode="light"] .sim-switch:hover { border-color: #93c5fd; color: #1d4ed8; }
+[data-mode="light"] .sim-switch.active {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+[data-mode="light"] .sim-stat {
+  background: #f4f9ff;
+  border-color: #cfe0ff;
+  color: #33517f;
+}
+[data-mode="light"] .sim-rotate-arrow { color: #4f46e5; }
+[data-mode="light"] .sim-bar { opacity: 0.5; }
+
+/* navbar "Features" click ? simulator section (fixed navbar ke neeche na chhupe) */
+.sim-section { scroll-margin-top: 90px; }
+
+/* ----------------------------------------------------------
+   DARK (blue) MODE — landing page: white panels + neon frames
+   ---------------------------------------------------------- */
+html:not([data-mode="light"]) .vc-metric-card,
+html:not([data-mode="light"]) .vc-feature-card,
+html:not([data-mode="light"]) .vc-review-card,
+html:not([data-mode="light"]) .vc-auth-card,
+html:not([data-mode="light"]) .wmap-wrap,
+html:not([data-mode="light"]) .wmap-stat,
+html:not([data-mode="light"]) .sim-panel,
+html:not([data-mode="light"]) .sim-bubble,
+html:not([data-mode="light"]) .sim-switch,
+html:not([data-mode="light"]) .sim-stat,
+html:not([data-mode="light"]) .sim-lang-badge,
+html:not([data-mode="light"]) .sim-chip,
+html:not([data-mode="light"]) .sim-latency {
+  background: #ffffff;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #13306b;
+  box-shadow:
+    0 0 0 1px rgba(56, 189, 248, 0.16),
+    0 0 18px rgba(56, 189, 248, 0.28),
+    0 12px 30px rgba(4, 16, 48, 0.28),
+    inset 0 1px 0 #ffffff;
+}
+html:not([data-mode="light"]) .vc-metric-card::before { background: linear-gradient(90deg, #22d3ee, #818cf8, #c084fc); opacity: 0.9; }
+
+/* text dark inside the white panels */
+html:not([data-mode="light"]) .vc-metric-val { color: #13306b; }
+html:not([data-mode="light"]) .vc-metric-label { color: #46679e; }
+html:not([data-mode="light"]) .vc-metric-icon { background: #eef6ff; color: #1d4ed8; }
+html:not([data-mode="light"]) .vc-feature-card h3 { color: #13306b; }
+html:not([data-mode="light"]) .vc-feature-card p { color: #46679e; }
+html:not([data-mode="light"]) .vc-review-name { color: #13306b; }
+html:not([data-mode="light"]) .vc-review-comment { color: #33517f; }
+html:not([data-mode="light"]) .wmap-stat span:last-child { color: #46679e; }
+
+html:not([data-mode="light"]) .sim-panel-name { color: #13306b; }
+html:not([data-mode="light"]) .sim-status { color: #46679e; }
+html:not([data-mode="light"]) .sim-status.active { color: #1d4ed8; }
+html:not([data-mode="light"]) .sim-dot { background: #94a3b8; }
+html:not([data-mode="light"]) .sim-bubble { color: #13306b; }
+html:not([data-mode="light"]) .sim-bubble.left { border-color: rgba(59, 130, 246, 0.55); }
+html:not([data-mode="light"]) .sim-bubble.right { border-color: rgba(139, 92, 246, 0.6); }
+html:not([data-mode="light"]) .sim-cursor { color: #1d4ed8; }
+html:not([data-mode="light"]) .sim-lang-badge { color: #33517f; }
+html:not([data-mode="light"]) .sim-latency { color: #0369a1; border-color: rgba(6, 182, 212, 0.6); }
+html:not([data-mode="light"]) .sim-chip { color: #6d28d9; border-color: rgba(139, 92, 246, 0.6); }
+html:not([data-mode="light"]) .sim-switch { color: #33517f; }
+html:not([data-mode="light"]) .sim-switch:hover { color: #1d4ed8; border-color: rgba(56, 189, 248, 0.75); }
+html:not([data-mode="light"]) .sim-switch.active {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+html:not([data-mode="light"]) .sim-stat { color: #33517f; }
+html:not([data-mode="light"]) .sim-bar { opacity: 0.55; }
+
+/* neon frame on feature image tiles + footer line */
+html:not([data-mode="light"]) .vc-feature-img-shape {
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+html:not([data-mode="light"]) .vc-footer { border-top-color: rgba(56, 189, 248, 0.45); }
+
+/* dark mode: pure white panels + crisp dark text (contrast fix) */
+html:not([data-mode="light"]) .vc-metric-card::before {
+  inset: 0 0 auto 0;
+  height: 3px;
+  border-radius: 18px 18px 0 0;
+  background: linear-gradient(90deg, #22d3ee, #818cf8, #c084fc);
+  opacity: 1;
+}
+html:not([data-mode="light"]) .vc-metric-val {
+  background: linear-gradient(135deg, #13306b 40%, #1d4ed8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+html:not([data-mode="light"]) .vc-metric-label { color: #46679e; }
+html:not([data-mode="light"]) .vc-tag {
+  background: #eef6ff;
+  border-color: #cfe0ff;
+  color: #33517f;
+}
+
+/* auth portal card (white) ke andar inputs readable */
+html:not([data-mode="light"]) .vc-auth-title { color: #13306b; }
+html:not([data-mode="light"]) .vc-tabs { background: #eef6ff; }
+html:not([data-mode="light"]) .vc-tab { color: #33517f; }
+html:not([data-mode="light"]) .vc-tab.active { color: #ffffff; }
+html:not([data-mode="light"]) .vc-input {
+  background: #f8fbff;
+  border: 1px solid #cfe0ff;
+  color: #13306b;
+}
+html:not([data-mode="light"]) .vc-input::placeholder { color: #7c8aa5; opacity: 1; }
+html:not([data-mode="light"]) .vc-input:focus { border-color: #1d4ed8; box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14); }
+html:not([data-mode="light"]) .vc-google-btn {
+  background: #ffffff;
+  border-color: #cfe0ff;
+  color: #13306b;
+}
+html:not([data-mode="light"]) .vc-divider { color: #46679e; }
+
+/* map card: countries clearly visible on the white card */
+html:not([data-mode="light"]) .wmap-wrap path { stroke-width: 0.6; }
+
+/* dark mode: brighter white text on the blue page + whiter cards */
+html:not([data-mode="light"]) .vc-root {
+  --text: #ffffff;
+  --text-muted: rgba(255, 255, 255, 0.92);
+  --text-dim: rgba(255, 255, 255, 0.75);
+  --card-bg: #ffffff;
+  --card-border: rgba(56, 189, 248, 0.5);
+}
+html:not([data-mode="light"]) .vc-hero-sub,
+html:not([data-mode="light"]) .vc-section-sub,
+html:not([data-mode="light"]) .vc-feature-desc,
+html:not([data-mode="light"]) .wmap-sub,
+html:not([data-mode="light"]) .vc-reviews-label { color: rgba(255, 255, 255, 0.92); }
+
+/* language switcher buttons — RED (both themes) */
+html:not([data-mode="light"]) .sim-switch,
+[data-mode="light"] .sim-switch {
+  background: #fee2e2;
+  border: 1px solid #fca5a5;
+  color: #b91c1c;
+  font-weight: 700;
+}
+html:not([data-mode="light"]) .sim-switch:hover,
+[data-mode="light"] .sim-switch:hover {
+  background: #fecaca;
+  border-color: #f87171;
+  color: #991b1b;
+}
+html:not([data-mode="light"]) .sim-switch.active,
+[data-mode="light"] .sim-switch.active {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 10px 24px rgba(239, 68, 68, 0.35);
+}
+
+/* hero mockup: jo language bol rahi hai wo clearly highlight */
+.vc-callers.live .vc-caller:not(.speaking) { opacity: 0.5; filter: saturate(0.65); }
+.vc-caller { position: relative; }
+.vc-caller.speaking .vc-avatar {
+  border-color: #38bdf8 !important;
+  transform: scale(1.07);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.vc-caller.speaking span { color: #1d4ed8; font-weight: 800; }
+html:not([data-mode="light"]) .vc-caller.speaking .vc-avatar {
+  box-shadow: 0 0 0 3px #ffffff, 0 0 26px 8px rgba(56, 189, 248, 0.75) !important;
+}
+html:not([data-mode="light"]) .vc-caller.speaking span { color: #ffffff; }
+.vc-speaking {
+  font-style: normal;
+  margin-top: 2px;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #075985;
+  background: #e0f2fe;
+  border: 1px solid #7dd3fc;
+  animation: vcSpeakingBlink 1.2s ease-in-out infinite;
+}
+html:not([data-mode="light"]) .vc-speaking {
+  color: #06283d;
+  background: #7dd3fc;
+  border-color: #38bdf8;
+}
+@keyframes vcSpeakingBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+/* hero mockup card is white ? inner labels must be dark (English circle ghayab tha) */
+.vc-avatar.white {
+  background: #e0ecff !important;
+  border: 2px solid #1d4ed8 !important;
+  color: #13306b !important;
+}
+.vc-caller { color: #33517f; }
+.vc-caller.speaking span,
+html:not([data-mode="light"]) .vc-caller.speaking span { color: #1d4ed8; }
+.vc-badge.cyan {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #0369a1;
+}
+.vc-badge.purple {
+  background: #ede9fe;
+  border-color: #c4b5fd;
+  color: #6d28d9;
+}
+.vc-latency { color: #0369a1; }
+.vc-arrow { color: #1d4ed8; }

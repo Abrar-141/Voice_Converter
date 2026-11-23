@@ -5,6 +5,7 @@ import {
   AlertTriangle, Type,
 } from 'lucide-react'
 import '../css/LiveVoiceTools.css'
+import apiClient from '../api/client'
 
 const LANGS = [
   { name: 'Detect Language', code: 'auto', locale: 'en-US' },
@@ -112,6 +113,20 @@ async function translateText(text, sourceName, targetName) {
     } catch { /* fall through to the live API */ }
   }
 
+  /* 1) hamara backend (Google gtx + MyMemory fallback) — sabse reliable */
+  try {
+    const { data } = await apiClient.post('/api/translate', {
+      text,
+      source: baseCode(sourceLang),
+      target: targetLang.code,
+    }, { timeout: 15000 })
+    const out = String(data?.translated || '').trim()
+    if (out) {
+      const detName = LANGS.find((l) => l.code === (data?.detected || ''))?.name
+      return { text: out, detected: detName || detected, engine: 'Server' }
+    }
+  } catch { /* fall through to the public API */ }
+
   try {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 7000)
@@ -160,6 +175,7 @@ export default function LiveVoiceTools() {
   const runTimer = useRef(null)
   const inputRef = useRef(null)
   const resultRef = useRef(null)
+  const pressStartRef = useRef(0)
 
   const speechSupported = hasSpeechRecognition()
 
@@ -231,6 +247,7 @@ export default function LiveVoiceTools() {
         ? 'Microphone permission is blocked. Allow mic access and try again.'
         : `Live microphone error: ${event.error}`)
       setListening(false)
+      recognitionRef.current = null
     }
     rec.onend = () => {
       setListening(false)
@@ -255,10 +272,13 @@ export default function LiveVoiceTools() {
     setBackText('')
     setDetected('')
     setEngine('')
+    /* purana instance band karo — warna Chrome "start already running" de deta hai */
+    try { recognitionRef.current?.abort() } catch { /* noop */ }
+    recognitionRef.current = null
 
-    const rec = recognitionRef.current || buildRecognition()
+    const rec = buildRecognition()
     if (!rec) {
-      setNotice('Live microphone is not supported in this browser. Type your text below and press Run.')
+      setNotice('Live microphone is not supported in this browser. Type your text below and press Translate.')
       inputRef.current?.focus()
       return
     }
@@ -312,9 +332,13 @@ export default function LiveVoiceTools() {
   const autoTranslatePasted = () => {
     if (listening) return
     setTimeout(() => {
-      const text = transcriptRef.current.trim()
-      if (text) runRef.current?.(text)
-    }, 140)
+      const value = String(inputRef.current?.value || '').trim()
+      const text = value || transcriptRef.current.trim()
+      if (!text) return
+      transcriptRef.current = text
+      setTranscript(text)
+      runRef.current?.(text)
+    }, 220)
   }
 
   const changeSource = (value) => {
@@ -372,13 +396,17 @@ export default function LiveVoiceTools() {
   const startPress = (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
     event.preventDefault()
+    /* click = toggle, hold = push-to-talk */
+    if (listening) { stopListening(); return }
     try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* noop */ }
+    pressStartRef.current = Date.now()
     startListening()
   }
 
   const endPress = (event) => {
     event.preventDefault()
-    stopListening()
+    /* sirf hold-release par stop karo; quick click me mic on rehta hai */
+    if (Date.now() - pressStartRef.current > 500) stopListening()
   }
 
   const changeInputMode = (mode) => {

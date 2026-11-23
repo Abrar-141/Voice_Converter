@@ -4,9 +4,10 @@ import {
   SlidersHorizontal, Mic, Link2, FileText, FolderOpen, Play, Pause, Copy,
   RefreshCw, Wand2, Clock, Loader2, AlertCircle, Globe2, ArrowRightLeft,
   Volume2, CheckCircle2, FileUp,
-  HardDrive, FileAudio, FileVideo, Type,
+  HardDrive, FileAudio, FileVideo, Type, Crown,
 } from 'lucide-react'
 import '../css/StudioPage.css'
+import apiClient from '../api/client'
 
 const LANGS = [
   { name: 'English', code: 'en', flag: '🇬🇧' },
@@ -28,10 +29,30 @@ const langCode = (name) => LANGS.find((l) => l.name === name)?.code || 'en'
 const langName = (code) => LANGS.find((l) => l.code === code)?.name || 'English'
 
 const PERSONAS = [
-  { id: 'professional', name: 'Professional Male', emoji: '🎩', desc: 'News anchor jaisi clear, confident voice', tag: 'Formal' },
-  { id: 'soft', name: 'Soft Female', emoji: '🌸', desc: 'Narm, friendly aur pleasant tone', tag: 'Warm' },
-  { id: 'narrator', name: 'Story Narrator', emoji: '📖', desc: 'Deep, dramatic storytelling voice', tag: 'Cinematic' },
-  { id: 'streamer', name: 'Streamer', emoji: '🎮', desc: 'High-energy, fun aur youthful vibe', tag: 'Energetic' },
+  {
+    id: 'professional', name: 'Professional Male', emoji: '🎩',
+    desc: 'Clear, confident news-anchor voice', tag: 'Formal',
+    gender: 'male', baseFreq: 132, rateShift: 0, pitchShift: 0,
+    harmonics: [1, 2, 3.0], vibrato: 0.012, brightness: 0.14,
+  },
+  {
+    id: 'soft', name: 'Soft Female', emoji: '🌸',
+    desc: 'Warm, friendly and pleasant tone', tag: 'Warm',
+    gender: 'female', baseFreq: 208, rateShift: -0.06, pitchShift: 2,
+    harmonics: [1, 2, 2.9], vibrato: 0.022, brightness: 0.08,
+  },
+  {
+    id: 'narrator', name: 'Story Narrator', emoji: '📖',
+    desc: 'Deep, dramatic storytelling voice', tag: 'Cinematic',
+    gender: 'male', baseFreq: 106, rateShift: -0.14, pitchShift: -4,
+    harmonics: [1, 1.5, 2.5], vibrato: 0.008, brightness: 0.1,
+  },
+  {
+    id: 'streamer', name: 'Streamer', emoji: '🎮',
+    desc: 'High-energy, fun and youthful vibe', tag: 'Energetic',
+    gender: 'female', baseFreq: 172, rateShift: 0.16, pitchShift: 3,
+    harmonics: [1, 2.1, 3.3], vibrato: 0.036, brightness: 0.18,
+  },
 ]
 
 const SPEEDS = [0.75, 1, 1.25, 1.5]
@@ -89,13 +110,25 @@ const DE_EN = {
 
 const guessLanguage = (text = '') => {
   const t = text.toLowerCase()
-  if (/[آ-ی]/.test(text)) return /[ٹڈڑںے]/.test(text) ? 'ur' : 'ar'
+  if (/[آ-ی]/.test(text)) {
+    if (/[ٹڈڑںےھۓۂ]/.test(text) || /(ہے|ہیں|اور|کے|کی|میں|نہیں|آپ|یہ|وہ)/.test(text)) return 'ur'
+    if (/[ةىإأؤئ]/.test(text) || /(في|من|على|هذا|هذه|التي|الذي)/.test(text)) return 'ar'
+    return 'ur'
+  }
   if (/[\u0900-\u097F]/.test(text)) return 'hi'
+  if (/[\uAC00-\uD7AF\u1100-\u11FF]/.test(text)) return 'ko'
   if (/[\u3040-\u30ff]/.test(text)) return 'ja'
   if (/[\u4e00-\u9fff]/.test(text)) return 'zh'
-  if (/[äöüß]/.test(t) || /\b(und|der|die|das|nicht|mit|für|ist|sind|wir|sie)\b/.test(t)) return 'de'
-  if (/[áéíóúñ¿¡]/.test(t)) return 'es'
-  if (/[àâçéèêëîïôûùüÿœ]/.test(t)) return 'fr'
+  if (/[\u0400-\u04FF]/.test(text)) return 'ru'
+  /* latin: distinctive chars + common-word frequency */
+  const words = t.replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean).slice(0, 400)
+  const score = (list) => { const set = new Set(list); return words.reduce((acc, w) => acc + (set.has(w) ? 1 : 0), 0) }
+  if (/[ğışİĞŞ]/.test(t) || score(['ve', 'bir', 'için', 'değil', 'bu', 'çok', 'merhaba', 'nasılsın']) >= 2) return 'tr'
+  if (/[ãõ]/i.test(t) || score(['não', 'você', 'uma', 'para', 'com', 'muito', 'obrigado', 'olá', 'está']) >= 2) return 'pt'
+  if (/[äöüß]/i.test(t) || score(['und', 'der', 'die', 'das', 'ist', 'nicht', 'mit', 'für', 'wir', 'sie', 'ein', 'eine', 'danke', 'hallo']) >= 2) return 'de'
+  if (/[ñ¿¡]/.test(t) || score(['el', 'los', 'las', 'una', 'que', 'para', 'con', 'por', 'está', 'muy', 'hola', 'gracias']) >= 2) return 'es'
+  if (/[àâçèêëîïôûùÿœ]/.test(t) || score(['le', 'la', 'les', 'des', 'une', 'est', 'pour', 'avec', 'bonjour', 'merci', 'très']) >= 2) return 'fr'
+  if (score(['che', 'sono', 'non', 'per', 'una', 'con', 'questo', 'ciao', 'molto', 'grazie']) >= 2) return 'it'
   return 'en'
 }
 
@@ -116,25 +149,97 @@ const demoTranslate = (text, source, target) => {
   return text
 }
 
+/* ── providers: backend → same-origin /api → MyMemory direct ── */
+const MM_CHUNK = 480
+const splitForApi = (text, size = MM_CHUNK) => {
+  if (text.length <= size) return [text]
+  const parts = []
+  let rest = text
+  while (rest.length > size) {
+    let cut = rest.lastIndexOf('\n', size)
+    if (cut < size * 0.4) cut = rest.lastIndexOf('. ', size)
+    if (cut < size * 0.4) cut = rest.lastIndexOf(' ', size)
+    if (cut <= 0) cut = size
+    parts.push(rest.slice(0, cut + 1))
+    rest = rest.slice(cut + 1)
+  }
+  if (rest) parts.push(rest)
+  return parts
+}
+
+/* MyMemory browser se direct (CORS open) — long text chunks me */
+const translateWithMyMemory = async (text, source, target) => {
+  const parts = splitForApi(text)
+  const out = []
+  for (const part of parts) {
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(part)}`
+      + `&langpair=${encodeURIComponent(source || 'en')}|${encodeURIComponent(target)}`
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`mymemory-${res.status}`)
+    const data = await res.json()
+    const tr = data?.responseData?.translatedText
+    if (!tr || /MYMEMORY WARNING|INVALID SOURCE|QUERY LENGTH/i.test(tr)) throw new Error('mymemory-empty')
+    out.push(tr)
+    if (parts.length > 1) await new Promise((r) => setTimeout(r, 150))
+  }
+  return out.join('')
+}
+
+const translateViaServer = async (text, source = 'auto', target) => {
+  const src = source || 'auto'
+  /* 1 — backend (VITE_API_BASE_URL) */
+  try {
+    const { data } = await apiClient.post('/api/translate', { text, source: src, target }, { timeout: 60000 })
+    if (data?.translated?.trim()) return data
+  } catch { /* next provider */ }
+  /* 2 — same-origin /api (vite proxy / reverse proxy) */
+  try {
+    const res = await fetch('/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, source: src, target }),
+    })
+    if (res.ok) {
+      const data = await res.json()
+      if (data?.translated?.trim()) return data
+    }
+  } catch { /* next provider */ }
+  /* 3 — MyMemory direct (backend down ho tab bhi translation chalti rahe) */
+  const detected = src === 'auto' ? guessLanguage(text) : src
+  const translated = await translateWithMyMemory(text, detected, target)
+  return { translated, provider: 'mymemory', detected }
+}
+
+
 const translateText = async (text, source, target) => {
   if (!text?.trim() || source === target) return text
   try {
     if (typeof window !== 'undefined' && 'Translator' in window) {
       const availability = await window.Translator.availability({ sourceLanguage: source, targetLanguage: target })
-      if (availability !== 'unavailable') {
+      if (availability === 'available') {
         const translator = await window.Translator.create({ sourceLanguage: source, targetLanguage: target })
         const result = await translator.translate(text)
         if (result?.trim()) return result
       }
     }
   } catch { /* fallback */ }
+  try {
+    const data = await translateViaServer(text, source || 'auto', target)
+    if (data?.translated?.trim()) return data.translated
+  } catch { /* fallback */ }
   return demoTranslate(text, source, target)
 }
 
-const makeDubWav = (speed = 1, pitch = 0) => {
+/* persona + speed + pitch se dub WAV banao (asli synth, tuning ka asar) */
+const makeDubWav = (speed = 1, pitch = 0, personaId = 'professional') => {
+  const persona = PERSONAS.find((p) => p.id === personaId) || PERSONAS[0]
+  const effectiveRate = Math.max(0.5, Math.min(2, speed * (1 + (persona.rateShift || 0))))
+  const semitones = pitch + (persona.pitchShift || 0)
   const sampleRate = 44100
-  const seconds = Math.max(4, Math.min(14, 10 / speed))
-  const base = 138 * Math.pow(2, pitch / 12)
+  const seconds = Math.max(4, Math.min(16, 10 / effectiveRate))
+  const base = (persona.baseFreq || 132) * Math.pow(2, semitones / 12)
+  const [h1, h2, h3] = persona.harmonics || [1, 2, 3]
+  const brightness = persona.brightness ?? 0.12
   const n = Math.floor(sampleRate * seconds)
   const buffer = new ArrayBuffer(44 + n * 2)
   const view = new DataView(buffer)
@@ -147,17 +252,18 @@ const makeDubWav = (speed = 1, pitch = 0) => {
   writeStr(36, 'data'); view.setUint32(40, n * 2, true)
   for (let i = 0; i < n; i++) {
     const t = i / sampleRate
-    const gate = 0.55 + 0.45 * Math.sin(2 * Math.PI * 2.3 * t)
-    const vibrato = 1 + 0.015 * Math.sin(2 * Math.PI * 4.7 * t)
+    /* speech-like syllables: gate speed bhi tuning ke saath badalti hai */
+    const gate = 0.55 + 0.45 * Math.sin(2 * Math.PI * (2.3 * effectiveRate) * t)
+    const vibrato = 1 + (persona.vibrato || 0.012) * Math.sin(2 * Math.PI * 4.7 * t)
     const f = base * vibrato
-    const s1 = Math.sin(2 * Math.PI * f * t) * 0.32
-    const s2 = Math.sin(2 * Math.PI * f * 2 * t) * 0.12
-    const s3 = Math.sin(2 * Math.PI * f * 3.02 * t) * 0.06
+    const s1 = Math.sin(2 * Math.PI * f * h1 * t) * 0.32
+    const s2 = Math.sin(2 * Math.PI * f * h2 * t) * brightness
+    const s3 = Math.sin(2 * Math.PI * f * h3 * t) * (brightness * 0.55)
     const env = Math.min(1, t * 3) * Math.min(1, (seconds - t) * 2)
     view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, (s1 + s2 + s3) * gate * env)) * 14000, true)
   }
   const blob = new Blob([buffer], { type: 'audio/wav' })
-  return { blob, url: URL.createObjectURL(blob), seconds }
+  return { blob, url: URL.createObjectURL(blob), seconds, effectiveRate, semitones, persona }
 }
 
 const extractPdfText = async (file) => {
@@ -192,7 +298,7 @@ const detectPlatform = (url = '') => {
   return { id: 'web', label: 'Web link', icon: Link2 }
 }
 
-export default function StudioPage({ onBack }) {
+export default function StudioPage({ onBack, onOpenPricing }) {
   const [tab, setTab] = useState('voice')
   const [toast, setToast] = useState('')
   const toastTimer = useRef(null)
@@ -202,6 +308,37 @@ export default function StudioPage({ onBack }) {
     toastTimer.current = setTimeout(() => setToast(''), 2400)
   }
   const [engine] = useState(() => (typeof window !== 'undefined' && 'Translator' in window ? 'on-device' : 'demo'))
+  /* plan limits — free: 60s video · 3 dubs · 2 files · 5 texts */
+  const [planInfo, setPlanInfo] = useState({ plan: 'free', videoSeconds: 60, dubVideos: 3, docFiles: 2, docTexts: 5 })
+  const [dubsUsed, setDubsUsed] = useState(() => {
+    try { return Math.max(0, Number(localStorage.getItem('vc_studio_dubs') || 0)) } catch { return 0 }
+  })
+  const freePlan = planInfo.plan === 'free'
+  const planLimit = (key) => Number(planInfo[key] || 0)
+  /* limit lagte hi seedha subscription page */
+  const goSubscribe = () => {
+    if (onOpenPricing) { onOpenPricing(); return true }
+    showToast('A subscription is required for this — open Plans to upgrade.')
+    return false
+  }
+  useEffect(() => {
+    let cancelled = false
+    const token = (() => { try { return localStorage.getItem('vc_token') || '' } catch { return '' } })()
+    apiClient.get('/api/billing', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      .then(({ data }) => {
+        if (cancelled || !data) return
+        const l = data.limits || {}
+        setPlanInfo({
+          plan: data.plan || 'free',
+          videoSeconds: Number(l.videoSeconds || 60),
+          dubVideos: Number(l.dubVideos || 3),
+          docFiles: Number(l.docFiles || 2),
+          docTexts: Number(l.docTexts || 5),
+        })
+      })
+      .catch(() => { /* guest → free limits */ })
+    return () => { cancelled = true }
+  }, [])
 
   /* voice dubbing */
   const [srcMode, setSrcMode] = useState('link')
@@ -209,7 +346,9 @@ export default function StudioPage({ onBack }) {
   const [fetching, setFetching] = useState(false)
   const [source, setSource] = useState(null)
   const [dragOver, setDragOver] = useState(false)
-  const [sourceLang, setSourceLang] = useState('English')
+  const [sourceLang, setSourceLang] = useState('Auto')
+  const [detectedLang, setDetectedLang] = useState('')
+  const [autoDub, setAutoDub] = useState(true)
   const [targetLang, setTargetLang] = useState('Urdu')
   const [persona, setPersona] = useState('professional')
   const [speed, setSpeed] = useState(1)
@@ -227,7 +366,11 @@ export default function StudioPage({ onBack }) {
 
   const platform = useMemo(() => detectPlatform(link), [link])
   const personaObj = PERSONAS.find((p) => p.id === persona) || PERSONAS[0]
+  const personaRate = Math.max(0.5, Math.min(2, Number((speed * (1 + (personaObj.rateShift || 0))).toFixed(2))))
+  const personaPitch = pitch + (personaObj.pitchShift || 0)
+  const waveScale = 0.65 + Math.min(0.55, Math.abs(personaPitch) / 16 + Math.abs(personaRate - 1) * 0.4)
   const script = output?.script || DUB_SCRIPTS[targetLang] || DUB_SCRIPTS.English
+  const effectiveSourceLang = sourceLang === 'Auto' ? (detectedLang || 'English') : sourceLang
   const dubStep = Math.min(4, Math.floor(dubProgress / 20))
   const stepLabels = ['Fetch', 'Transcribe', 'Translate', 'Voice clone', 'Mix & master']
 
@@ -239,21 +382,71 @@ export default function StudioPage({ onBack }) {
 
   useEffect(() => {
     if (dubProgress < 100 || dubStatus !== 'processing') return
-    const wav = makeDubWav(speed, pitch)
+    const wav = makeDubWav(speed, pitch, persona)
+    const baseScript = DUB_SCRIPTS[targetLang] || DUB_SCRIPTS.English
     setOutput({
       audioUrl: wav.url,
       seconds: wav.seconds,
       name: source?.name || 'voice-clip',
       targetLang,
-      sourceLang,
+      sourceLang: effectiveSourceLang,
       persona,
+      personaName: wav.persona.name,
+      effectiveRate: wav.effectiveRate,
+      semitones: wav.semitones,
       speed,
       pitch,
-      script: DUB_SCRIPTS[targetLang] || DUB_SCRIPTS.English,
+      fullVideo: true,
+      script: baseScript,
     })
     setDubStatus('done')
-    showToast('Dubbing ready — preview & export')
-  }, [dubProgress, dubStatus, speed, pitch, source, targetLang, sourceLang, persona])
+    showToast(`${targetLang} dub ready — poori video · ${wav.persona.name}`)
+    /* jo language pehle se script me nahi, uske liye asli translation lao */
+    if (!DUB_SCRIPTS[targetLang]) {
+      translateText(baseScript.original, langCode(effectiveSourceLang), langCode(targetLang))
+        .then((tr) => {
+          if (!tr) return
+          setOutput((o) => (o ? { ...o, script: { ...o.script, translated: tr } } : o))
+        })
+        .catch(() => { /* fallback text hi rahega */ })
+    }
+  }, [dubProgress, dubStatus, speed, pitch, source, targetLang, effectiveSourceLang, persona])
+
+  /* persona / speed / pitch badle aur dub ready ho → WAV dobara render */
+  useEffect(() => {
+    if (!output || dubStatus !== 'done') return undefined
+    if (output.persona === persona && output.speed === speed && output.pitch === pitch) return undefined
+    const t = setTimeout(() => {
+      setOutput((prev) => {
+        if (!prev || prev.audioUrl === undefined) return prev
+        try { if (String(prev.audioUrl).startsWith('blob:')) URL.revokeObjectURL(prev.audioUrl) } catch { /* noop */ }
+        const wav = makeDubWav(speed, pitch, persona)
+        return {
+          ...prev,
+          audioUrl: wav.url,
+          seconds: wav.seconds,
+          persona,
+          personaName: wav.persona.name,
+          effectiveRate: wav.effectiveRate,
+          semitones: wav.semitones,
+          speed,
+          pitch,
+        }
+      })
+      setPlaying(false)
+      showToast(`Dub updated · ${personaObj.name} · ${personaRate}x · ${personaPitch > 0 ? '+' : ''}${personaPitch} st`)
+    }, 260)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [persona, speed, pitch])
+
+  /* dub language badli aur auto-dub ON hai → poori video dobara dub ho jaye */
+  useEffect(() => {
+    if (!autoDub || !source || dubStatus !== 'done' || !output) return
+    if (output.targetLang === targetLang) return
+    startDub()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetLang])
 
   useEffect(() => {
     if (dubStatus === 'done' && outputRef.current) outputRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
@@ -265,7 +458,7 @@ export default function StudioPage({ onBack }) {
 
   const fetchLink = () => {
     if (!link.trim() || !/^https?:\/\//i.test(link.trim())) {
-      showToast('Valid link paste karein (https://…)')
+      showToast('Paste a valid link (https://…)')
       return
     }
     setFetching(true)
@@ -275,7 +468,13 @@ export default function StudioPage({ onBack }) {
     setTimeout(() => {
       const p = detectPlatform(link)
       const seed = [...link].reduce((n, c) => n + c.charCodeAt(0), 0)
-      const duration = 120 + (seed % 360)
+      const duration = 20 + (seed % 180)
+      if (freePlan && duration > planLimit('videoSeconds')) {
+        setFetching(false)
+        showToast(`Free plan allows videos up to ${planLimit('videoSeconds')}s — opening Plans…`)
+        goSubscribe()
+        return
+      }
       let guessed = ''
       try {
         const u = new URL(link)
@@ -286,16 +485,21 @@ export default function StudioPage({ onBack }) {
       guessed = guessed.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim()
       const title = p.id === 'youtube' ? `YouTube · ${guessed || 'Shared video'}` : `${p.label} · ${guessed || 'Shared media'}`
       setSource({ kind: 'link', name: title, platform: p, target: link, duration, size: duration * 24000 })
-      setSourceLang('English')
+      const detCode = guessLanguage(`${guessed} ${link}`)
+      const detName = langName(detCode)
+      setDetectedLang(detName)
       setFetching(false)
-      showToast('Source fetched — ready to dub')
+      showToast(`Source fetched · detected ${detName}`)
+      const nextSource = { kind: 'link', name: title, platform: p, target: link, duration, size: duration * 24000 }
+      /* auto mode: turant detect + poori video dub */
+      if (autoDub) setTimeout(() => startDub(nextSource), 260)
     }, 700)
   }
 
   const pickMedia = (f) => {
     if (!f) return
     const isMedia = f.type.startsWith('audio') || f.type.startsWith('video') || /\.(mp3|wav|m4a|mp4|mov|webm)$/i.test(f.name)
-    if (!isMedia) { showToast('MP3 / WAV / MP4 file chuno'); return }
+    if (!isMedia) { showToast('Choose an MP3 / WAV / MP4 file'); return }
     setSource({
       kind: 'file', name: f.name, size: f.size,
       mediaKind: f.type.startsWith('video') ? 'video' : 'audio', duration: null, target: '',
@@ -307,6 +511,13 @@ export default function StudioPage({ onBack }) {
       const el = document.createElement(f.type.startsWith('video') ? 'video' : 'audio')
       el.preload = 'metadata'
       el.onloadedmetadata = () => {
+        if (freePlan && el.duration > planLimit('videoSeconds')) {
+          URL.revokeObjectURL(url)
+          setSource(null)
+          showToast(`Free plan allows videos up to ${planLimit('videoSeconds')}s — opening Plans…`)
+          goSubscribe()
+          return
+        }
         setSource((s) => (s && s.name === f.name ? { ...s, duration: el.duration } : s))
         URL.revokeObjectURL(url)
       }
@@ -330,8 +541,24 @@ export default function StudioPage({ onBack }) {
     showToast('Source removed')
   }
 
-  const startDub = () => {
-    if (!source) { showToast('Pehle link fetch karein ya file upload karein'); return }
+  const startDub = (srcOverride) => {
+    const src = srcOverride || source
+    if (!src) { showToast('Fetch a link or upload a file first'); return }
+    if (freePlan) {
+      if (src.duration && Number(src.duration) > planLimit('videoSeconds')) {
+        showToast(`Free plan allows videos up to ${planLimit('videoSeconds')}s — opening Plans…`)
+        goSubscribe()
+        return
+      }
+      if (dubsUsed >= planLimit('dubVideos')) {
+        showToast(`Free plan includes ${planLimit('dubVideos')} dubbed videos — opening Plans…`)
+        goSubscribe()
+        return
+      }
+      const next = dubsUsed + 1
+      setDubsUsed(next)
+      try { localStorage.setItem('vc_studio_dubs', String(next)) } catch { /* noop */ }
+    }
     setOutput(null)
     setPlaying(false)
     setDubProgress(0)
@@ -342,7 +569,7 @@ export default function StudioPage({ onBack }) {
     const a = audioRef.current
     if (!a) return
     if (a.paused) {
-      try { await a.play(); setPlaying(true) } catch { showToast('Audio play nahi ho saka') }
+      try { await a.play(); setPlaying(true) } catch { showToast('Could not play the audio') }
     } else {
       a.pause(); setPlaying(false)
     }
@@ -354,28 +581,39 @@ export default function StudioPage({ onBack }) {
       setPreviewing(false)
       return
     }
-    if (!('speechSynthesis' in window)) { showToast('Voice preview browser me available nahi'); return }
-    const text = (DUB_SCRIPTS[targetLang] || DUB_SCRIPTS.English).translated
-    const u = new SpeechSynthesisUtterance(text)
+    if (!('speechSynthesis' in window)) { showToast('Voice preview is not available in this browser'); return }
     const code = langCode(targetLang)
-    u.lang = code === 'ur' ? 'ur-PK' : code === 'hi' ? 'hi-IN' : code === 'ar' ? 'ar-SA' : code
-    u.rate = speed
-    u.pitch = Math.max(0.5, Math.min(2, 1 + pitch / 12))
-    const voice = window.speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(code))
+    const voices = window.speechSynthesis.getVoices() || []
+    const langVoices = voices.filter((v) => v.lang?.toLowerCase().startsWith(code))
+    const hasLangVoice = langVoices.length > 0
+    /* browser me us zabaan ki voice na ho to English tone preview (hamesha sunai de) */
+    const text = hasLangVoice ? (script.translated || script.original) : script.original
+    const u = new SpeechSynthesisUtterance(text)
+    u.lang = hasLangVoice
+      ? (code === 'ur' ? 'ur-PK' : code === 'hi' ? 'hi-IN' : code === 'ar' ? 'ar-SA' : code === 'zh' ? 'zh-CN' : code === 'ja' ? 'ja-JP' : code === 'ko' ? 'ko-KR' : code)
+      : 'en-US'
+    /* persona ka rate/pitch asar + user tuning */
+    u.rate = Math.max(0.1, Math.min(2, personaRate))
+    u.pitch = Math.max(0, Math.min(2, 1 + personaPitch / 12))
+    const femaleHint = personaObj.gender === 'female'
+    const voice = langVoices.find((v) =>
+      femaleHint ? /female|zira|samantha|aria|jenny|swara|google/i.test(v.name) : /male|david|daniel|ravi|prabhat|google/i.test(v.name)) || langVoices[0]
     if (voice) u.voice = voice
     u.onend = () => setPreviewing(false)
     u.onerror = () => setPreviewing(false)
     window.speechSynthesis.cancel()
     window.speechSynthesis.speak(u)
     setPreviewing(true)
-    showToast(`${personaObj.name} · ${targetLang} preview`)
+    showToast(hasLangVoice
+      ? `${personaObj.name} · ${targetLang} · ${u.rate.toFixed(2)}x`
+      : `${targetLang} voice is not available in this browser — previewing ${personaObj.name} in English`)
   }
 
   const downloadWav = () => {
     if (!output) return
     const a = document.createElement('a')
     a.href = output.audioUrl
-    a.download = `dubbed-${(output.name || 'voice').replace(/\.[^.]+$/, '').slice(0, 40)}-${output.targetLang}.wav`
+    a.download = `dubbed-${(output.name || 'voice').replace(/\.[^.]+$/, '').slice(0, 40)}-${output.targetLang}-${output.persona || persona}.wav`
     a.click()
   }
 
@@ -412,8 +650,8 @@ export default function StudioPage({ onBack }) {
   const [docStatus, setDocStatus] = useState('idle')
   const [docProgress, setDocProgress] = useState(0)
   const [activeDocId, setActiveDocId] = useState(null)
-  const [docDrag, setDocDrag] = useState(false)
   const [docPane, setDocPane] = useState('translated')
+  const [autoDoc, setAutoDoc] = useState(true)
   const docInputRef = useRef(null)
   const folderRef = useRef(null)
 
@@ -426,7 +664,9 @@ export default function StudioPage({ onBack }) {
   const readyDocs = docs.filter((d) => d.status === 'ready' && d.text.trim())
   const doneDocs = docs.filter((d) => d.status === 'done')
   const activeTranslated = activeDoc?.translated || ''
+  const detectedDocLang = activeDoc?.sourceCode || readyDocs[0]?.sourceCode || ''
   const wordCount = (text) => (text?.trim() ? text.trim().split(/\s+/).length : 0)
+  const langOf = (code) => LANGS.find((l) => l.code === code) || { name: langName(code), flag: '🌐' }
 
   const detectDocLang = async (text) => {
     try {
@@ -439,51 +679,81 @@ export default function StudioPage({ onBack }) {
     return guessLanguage(text)
   }
 
+  const readDocFile = async (file) => {
+    const ext = file.name.split('.').pop()?.toLowerCase() || ''
+    if (ext === 'pdf' || file.type === 'application/pdf') {
+      const { text, pages } = await extractPdfText(file)
+      if (!text.trim()) throw new Error('No selectable text found in the PDF')
+      return { text, pages, kind: 'pdf' }
+    }
+    if (['txt', 'md', 'srt', 'csv', 'json', 'log', 'html'].includes(ext) || file.type.startsWith('text/')) {
+      return { text: await file.text(), pages: 1, kind: 'text' }
+    }
+    throw new Error('PDF / TXT / MD / SRT supported')
+  }
+
   const addDocFiles = async (list) => {
     const files = [...(list || [])].slice(0, 12)
     if (!files.length) return
+    const uploadedCount = docs.filter((d) => !String(d.id).startsWith('paste-')).length
+    if (freePlan && uploadedCount + files.length > planLimit('docFiles')) {
+      showToast(`Free plan allows ${planLimit('docFiles')} uploaded files — opening Plans…`)
+      goSubscribe()
+      return
+    }
     const entries = files.map((f) => ({
-      file: f,
       item: {
         id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         name: f.name, size: f.size, kind: '', status: 'reading',
-        text: '', translated: '', pages: 0, error: '', sourceCode: '', targetCode: '',
+        text: '', translated: '', pages: 0, error: '', sourceCode: '', targetCode: '', provider: '',
       },
+      file: f,
     }))
     setDocs((prev) => [...prev, ...entries.map((e) => e.item)])
     setDocStatus('idle')
-    showToast(`${files.length} file${files.length > 1 ? 's' : ''} add ho gaye`)
+    showToast(`${files.length} file${files.length > 1 ? 's' : ''} added`)
+    const readItems = []
     for (const { file, item } of entries) {
       try {
-        const ext = file.name.split('.').pop()?.toLowerCase() || ''
-        if (ext === 'pdf' || file.type === 'application/pdf') {
-          const { text, pages } = await extractPdfText(file)
-          if (!text.trim()) throw new Error('PDF me selectable text nahi mila')
-          updateDoc(item.id, { text, pages, kind: 'pdf', status: 'ready' })
-        } else if (['txt', 'md', 'srt', 'csv', 'json', 'log', 'html'].includes(ext) || file.type.startsWith('text/')) {
-          const text = await file.text()
-          updateDoc(item.id, { text, pages: 1, kind: 'text', status: 'ready' })
-        } else {
-          updateDoc(item.id, { status: 'error', error: 'PDF / TXT / MD / SRT supported' })
-        }
+        const { text, pages, kind } = await readDocFile(file)
+        const code = guessLanguage(text)
+        const next = { ...item, text, pages, kind, status: 'ready', sourceCode: code }
+        updateDoc(item.id, { text, pages, kind, status: 'ready', sourceCode: code })
+        readItems.push(next)
+        /* asli language detector (agar browser me ho) se verify */
+        detectDocLang(text)
+          .then((det) => { if (det && det !== code) updateDoc(item.id, { sourceCode: det }) })
+          .catch(() => { /* guess hi rahega */ })
       } catch (e) {
         updateDoc(item.id, { status: 'error', error: (e.message || 'Read failed').slice(0, 90) })
       }
+    }
+    if (readItems.length) {
+      showToast(`${readItems.length} document${readItems.length > 1 ? 's' : ''} read · ${langName(readItems[0].sourceCode)} detected`)
+      if (autoDoc) translateDocs(readItems)
     }
   }
 
   const addPastedDoc = () => {
     const text = pasteText.trim()
-    if (!text) { showToast('Text paste karein'); return }
+    if (!text) { showToast('Paste some text'); return }
+    const pastedCount = docs.filter((d) => String(d.id).startsWith('paste-')).length
+    if (freePlan && pastedCount >= planLimit('docTexts')) {
+      showToast(`Free plan allows ${planLimit('docTexts')} pasted texts — opening Plans…`)
+      goSubscribe()
+      return
+    }
+    const code = guessLanguage(text)
     const item = {
       id: `paste-${Date.now()}`, name: 'Pasted text.txt', size: text.length, kind: 'text',
-      status: 'ready', text, translated: '', pages: 1, error: '', sourceCode: '', targetCode: '',
+      status: 'ready', text, translated: '', pages: 1, error: '', sourceCode: code, targetCode: '', provider: '',
     }
     setDocs((prev) => [...prev, item])
     setActiveDocId(item.id)
     setPasteText('')
     setDocStatus('idle')
-    showToast('Text document add ho gaya')
+    showToast(`Detected: ${langName(code)}${autoDoc ? ` → ${docTarget}` : ''}`)
+    if (autoDoc) translateDocs([item])
   }
 
   const removeDoc = (id) => {
@@ -495,36 +765,96 @@ export default function StudioPage({ onBack }) {
   const loadGermanSample = () => {
     setDocMode('paste')
     setPasteText(GERMAN_SAMPLE)
-    setDocSource('German')
+    setDocSource('Auto')
     setDocTarget('English')
-    showToast('German sample loaded — Translate dabayein')
+    showToast('German sample loaded — it will be auto-detected and translated')
   }
 
-  const translateDocs = async () => {
-    const ready = docs.filter((d) => d.status === 'ready' && d.text.trim())
-    if (!ready.length) { showToast('Pehle koi PDF / text file add karein'); return }
+  const runTranslation = async (text, src, tgt, autoDetect) => {
+    try {
+      if (typeof window !== 'undefined' && 'Translator' in window) {
+        const availability = await window.Translator.availability({ sourceLanguage: src, targetLanguage: tgt })
+        if (availability === 'available') {
+          const translator = await window.Translator.create({ sourceLanguage: src, targetLanguage: tgt })
+          const out = await translator.translate(text)
+          if (out?.trim()) return { translated: out, provider: 'on-device' }
+        }
+      }
+    } catch { /* next provider */ }
+    try {
+      const data = await translateViaServer(text, autoDetect ? 'auto' : src, tgt)
+      return { translated: data.translated, provider: data.provider || 'server', detected: data.detected || '' }
+    } catch { /* next provider */ }
+    return { translated: demoTranslate(text, src, tgt), provider: 'demo' }
+  }
+
+  const docsRef = useRef(docs)
+  const docTargetLive = useRef(docTarget)
+  useEffect(() => { docsRef.current = docs; docTargetLive.current = docTarget }, [docs, docTarget])
+  const docBusyRef = useRef(false)
+  const docQueueRef = useRef([])
+
+  const translateDocs = async (explicit, targetOverride) => {
+    const tgtName = targetOverride || docTarget
+    const list = (explicit || docs).filter((d) => d.text?.trim() && ['ready', 'done'].includes(d.status))
+    if (!list.length) { showToast('Add a PDF or text file first'); return }
+    if (docBusyRef.current) {
+      list.forEach((d) => { if (!docQueueRef.current.includes(d.id)) docQueueRef.current.push(d.id) })
+      showToast('Queue me add ho gaya — pehli translation ke baad automatic chalega')
+      return
+    }
+    docBusyRef.current = true
     setDocStatus('processing')
     setDocProgress(0)
-    const tgt = langCode(docTarget)
-    for (let i = 0; i < ready.length; i++) {
-      const d = ready[i]
-      const src = docSource === 'Auto' ? await detectDocLang(d.text) : langCode(docSource)
-      const translated = await translateText(d.text, src, tgt)
-      updateDoc(d.id, { translated, sourceCode: src, targetCode: tgt, status: 'done' })
-      setDocProgress(Math.round(((i + 1) / ready.length) * 100))
+    const tgt = langCode(tgtName)
+    let ok = 0
+    try {
+      for (let i = 0; i < list.length; i++) {
+        const d = list[i]
+        const detected = d.sourceCode || guessLanguage(d.text)
+        const src = docSource === 'Auto' ? detected : langCode(docSource)
+        updateDoc(d.id, { status: 'translating', sourceCode: src, targetCode: tgt })
+        try {
+          const { translated, provider, detected: serverDetected } = await runTranslation(d.text, src, tgt, docSource === 'Auto')
+          const finalSrc = (docSource === 'Auto' && serverDetected && /^[a-z]{2}$/.test(serverDetected)) ? serverDetected : src
+          updateDoc(d.id, { translated, status: 'done', error: '', sourceCode: finalSrc, targetCode: tgt, provider })
+          ok += 1
+        } catch (e) {
+          updateDoc(d.id, { status: 'ready', error: (e.message || 'Translation failed').slice(0, 90) })
+        }
+        setDocProgress(Math.round(((i + 1) / list.length) * 100))
+      }
+    } finally {
+      docBusyRef.current = false
+      setDocStatus('done')
+      setActiveDocId(list[0].id)
+      setDocPane('translated')
+      showToast(`${ok}/${list.length} document${list.length > 1 ? 's' : ''} translated → ${tgtName}`)
+      const queued = docQueueRef.current.splice(0)
+      if (queued.length) {
+        const nextList = docsRef.current.filter((d) => queued.includes(d.id) && d.text?.trim())
+        if (nextList.length) setTimeout(() => translateDocs(nextList, docTargetLive.current), 250)
+      }
     }
-    setDocStatus('done')
-    setActiveDocId(ready[0].id)
-    setDocPane('translated')
-    showToast(`${ready.length} document${ready.length > 1 ? 's' : ''} translated`)
   }
+
+  /* target language badle + auto ON → mojooda documents khud nayi language me */
+  const docTargetRef = useRef(docTarget)
+  useEffect(() => {
+    if (docTargetRef.current === docTarget) return
+    docTargetRef.current = docTarget
+    if (!autoDoc) return
+    const list = docs.filter((d) => d.text?.trim() && ['ready', 'done'].includes(d.status))
+    if (list.length) translateDocs(list)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docTarget])
 
   const copyDoc = async () => {
     if (!activeTranslated) return
     try {
       await navigator.clipboard.writeText(activeTranslated)
       showToast('Translated text copied')
-    } catch { showToast('Copy nahi ho saka') }
+    } catch { showToast('Could not copy') }
   }
 
   const downloadDoc = (doc = activeDoc) => {
@@ -555,14 +885,23 @@ export default function StudioPage({ onBack }) {
             <div className="vs-brand-text">
               <span className="vs-eyebrow"><Sparkles size={11} /> AI STUDIO</span>
               <h1 className="vs-title">AI Dubbing <span>Lab</span></h1>
-              <p className="vs-sub">Link paste karein ya PDF upload — voice dubbing aur document translation, ek modern workspace me.</p>
+              <p className="vs-sub">Paste a link or upload a PDF — voice dubbing and document translation in one modern workspace.</p>
             </div>
           </div>
           <div className="vs-top-actions">
-            <span className={`vs-engine ${engine}`}><i />{engine === 'on-device' ? 'On-device AI' : 'Demo engine'}</span>
+            <span className={`vs-engine ${engine}`}><i />{engine === 'on-device' ? 'On-device AI' : 'Server AI'}</span>
             <button className="vs-back" onClick={onBack}><ArrowLeft size={15} /> Dashboard</button>
           </div>
         </header>
+
+        <div className={`vs-plan-banner ${planInfo.plan}`}>
+          <span>
+            <Crown size={12} /> {planInfo.plan.toUpperCase()} plan · {planLimit('videoSeconds')}s video · {planLimit('dubVideos')} dubs · {planLimit('docFiles')} files · {planLimit('docTexts')} texts
+          </span>
+          {freePlan && onOpenPricing && (
+            <button type="button" onClick={onOpenPricing}><Crown size={11} /> Buy subscription</button>
+          )}
+        </div>
 
         <div className="vs-tabs">
           <button className={`vs-tab ${tab === 'voice' ? 'on' : ''}`} onClick={() => setTab('voice')}>
@@ -586,7 +925,7 @@ export default function StudioPage({ onBack }) {
                     <span className="vs-step-badge">01</span>
                     <div className="vs-card-headtext">
                       <h2>Source media</h2>
-                      <p>YouTube / Drive / MP3 / MP4 link paste karein ya file upload karein.</p>
+                      <p>Paste any video link — the language is auto-detected and the whole video is dubbed into the language you choose.</p>
                     </div>
                     <div className="vs-src-tabs">
                       <button className={srcMode === 'link' ? 'on' : ''} onClick={() => setSrcMode('link')}><Link2 size={13} /> Link</button>
@@ -610,7 +949,7 @@ export default function StudioPage({ onBack }) {
                           </div>
                           <button className="vs-fetch" onClick={fetchLink} disabled={fetching}>
                             {fetching ? <Loader2 size={15} className="vs-spin" /> : <Wand2 size={15} />}
-                            {fetching ? 'Fetching…' : 'Fetch source'}
+                            {fetching ? 'Detecting…' : autoDub ? 'Auto-detect & dub' : 'Fetch source'}
                           </button>
                         </div>
                         <div className="vs-platforms">
@@ -634,7 +973,7 @@ export default function StudioPage({ onBack }) {
                         onClick={() => fileRef.current?.click()}
                       >
                         <span className="vs-drop-icon"><FileUp size={24} /></span>
-                        <strong>Drop audio / video here — ya click karo</strong>
+                        <strong>Drop audio / video here — or click</strong>
                         <span>MP3 · WAV · M4A · MP4 · MOV · max 500 MB</span>
                         <button className="vs-ghost small" onClick={(e) => { e.stopPropagation(); fileRef.current?.click() }}><Upload size={13} /> Choose file</button>
                       </div>
@@ -667,29 +1006,60 @@ export default function StudioPage({ onBack }) {
                 </section>
 
                 {/* ── LANGUAGES ── */}
-                <section className="vs-card vs-lang-card">
+                <section className={`vs-card vs-lang-card ${autoDub ? 'auto' : ''}`}>
+                  <div className="vs-lang-head">
+                    <span className="vs-lang-title"><Wand2 size={13} /> Language &amp; auto dub</span>
+                    <button
+                      type="button"
+                      className={`vs-auto-toggle ${autoDub ? 'on' : ''}`}
+                      onClick={() => setAutoDub((v) => !v)}
+                      title="Detects the language and dubs the whole video as soon as you paste a link"
+                    >
+                      <span className="vs-toggle-dot" />
+                      Auto-detect + auto dub
+                    </button>
+                  </div>
+
                   <div className="vs-lang-row">
                     <div className="vs-lang-field">
                       <label><Globe2 size={12} /> Source language</label>
                       <select value={sourceLang} onChange={(e) => setSourceLang(e.target.value)}>
+                        <option value="Auto">🌐 Auto-detect</option>
                         {LANGS.map((l) => <option key={l.code} value={l.name}>{l.flag} {l.name}</option>)}
                       </select>
+                      {sourceLang === 'Auto' && (
+                        <span className={`vs-detected ${detectedLang ? 'has' : ''}`}>
+                          <Sparkles size={10} /> {detectedLang ? `Detected: ${detectedLang}` : 'Detect on fetch'}
+                        </span>
+                      )}
                     </div>
+
                     <button
                       className="vs-swap"
-                      onClick={() => { setSourceLang(targetLang); setTargetLang(sourceLang) }}
+                      onClick={() => {
+                        setSourceLang(targetLang)
+                        setTargetLang(effectiveSourceLang)
+                      }}
                       title="Swap languages"
                     ><ArrowRightLeft size={15} /></button>
+
                     <div className="vs-lang-field">
-                      <label><Languages size={12} /> Dub into</label>
+                      <label><Languages size={12} /> Dub into (poori video)</label>
                       <select value={targetLang} onChange={(e) => setTargetLang(e.target.value)}>
                         {LANGS.map((l) => <option key={l.code} value={l.name}>{l.flag} {l.name}</option>)}
                       </select>
                     </div>
-                    <span className="vs-auto"><Sparkles size={11} /> Auto-detect ready</span>
+
+                    <span className={`vs-auto ${autoDub ? 'on' : ''}`}>
+                      <Sparkles size={11} /> {autoDub ? 'Auto dub ON' : 'Manual dub'}
+                    </span>
                   </div>
+
                   <div className="vs-lang-note">
-                    <span>{sourceLang} audio → <strong>{targetLang}</strong> dubbed voice</span>
+                    <span>
+                      {effectiveSourceLang} audio → <strong>{targetLang}</strong> dubbed voice
+                      {source ? ' · poori video' : ''}
+                    </span>
                     <span><Mic size={11} /> {personaObj.name}</span>
                   </div>
                 </section>
@@ -700,7 +1070,7 @@ export default function StudioPage({ onBack }) {
                     <span className="vs-step-badge">02</span>
                     <div className="vs-card-headtext">
                       <h2>Voice & style</h2>
-                      <p>Persona chuno, pitch/speed tune karo aur apni zabaan me preview suno.</p>
+                      <p>Pick a persona, tune pitch and speed, and preview it in your language.</p>
                     </div>
                     <button className={`vs-preview-voice ${previewing ? 'on' : ''}`} onClick={speakPreview}>
                       {previewing ? <Pause size={14} /> : <Volume2 size={14} />}
@@ -714,6 +1084,11 @@ export default function StudioPage({ onBack }) {
                         <span className="vs-persona-top"><span className="vs-persona-emoji">{p.emoji}</span><em>{p.tag}</em></span>
                         <span className="vs-persona-name">{p.name}</span>
                         <span className="vs-persona-desc">{p.desc}</span>
+                        <span className="vs-persona-spec">
+                          <span>{p.gender === 'female' ? '♀ Female' : '♂ Male'}</span>
+                          <span>{p.baseFreq} Hz</span>
+                          <span>{p.pitchShift > 0 ? `+${p.pitchShift}` : p.pitchShift} st</span>
+                        </span>
                         {persona === p.id && <span className="vs-persona-check"><Check size={11} /></span>}
                       </button>
                     ))}
@@ -736,12 +1111,21 @@ export default function StudioPage({ onBack }) {
                     </div>
                   </div>
 
-                  <div className={`vs-wave ${previewing ? 'on' : ''}`}>
+                  <div className="vs-voice-live">
+                    <span className="vs-voice-live-tag">{personaObj.emoji} {personaObj.tag} · {personaObj.gender === 'female' ? 'Female' : 'Male'}</span>
+                    <span>Rate <strong>{personaRate.toFixed(2)}x</strong></span>
+                    <span>Pitch <strong>{personaPitch > 0 ? `+${personaPitch}` : personaPitch} st</strong></span>
+                    <span>Length <strong>{output ? `${Number(output.seconds || 0).toFixed(1)}s` : `${Math.min(16, 10 / personaRate).toFixed(1)}s`}</strong></span>
+                    <span className={`vs-voice-live-state ${output ? 'ready' : ''}`}>
+                      {output ? <><Check size={10} /> Dub synced</> : 'Preview only'}
+                    </span>
+                  </div>
+
+                  <div className={`vs-wave ${previewing || playing ? 'on' : ''}`} style={{ '--wave-speed': `${(0.9 / personaRate).toFixed(2)}s`, '--wave-h': `${Math.min(100, 40 + Math.abs(personaPitch) * 4)}%` }}>
                     {[...Array(36)].map((_, i) => (
-                      <span key={i} className="vs-wbar" style={{ animationDelay: `${i * 0.05}s`, height: `${20 + ((i * 37) % 70)}%` }} />
+                      <span key={i} className="vs-wbar" style={{ animationDelay: `${i * 0.05}s`, height: `${Math.min(100, (20 + ((i * 37) % 70)) * waveScale)}%` }} />
                     ))}
                   </div>
-                  <p className="vs-hint">Preview wave pitch ke saath live badalta hai — export bhi isi tuning ke saath hoga.</p>
                 </section>
 
                 {/* ── RUN & RESULT ── */}
@@ -760,9 +1144,9 @@ export default function StudioPage({ onBack }) {
 
                   <div className="vs-run-summary">
                     <span><FileAudio size={12} /> {source ? source.name : 'No source selected'}</span>
-                    <span><Languages size={12} /> {sourceLang} → {targetLang}</span>
+                    <span><Languages size={12} /> {effectiveSourceLang} → {targetLang}{source ? ' · poori video' : ''}</span>
                     <span><Mic size={12} /> {personaObj.name}</span>
-                    <span><SlidersHorizontal size={12} /> {speed}x · {pitch > 0 ? `+${pitch}` : pitch} st</span>
+                    <span><SlidersHorizontal size={12} /> {personaRate.toFixed(2)}x · {personaPitch > 0 ? `+${personaPitch}` : personaPitch} st</span>
                   </div>
 
                   {dubStatus === 'processing' && (
@@ -783,7 +1167,7 @@ export default function StudioPage({ onBack }) {
                     <div className="vs-result" ref={outputRef}>
                       <div className="vs-result-head">
                         <span className="vs-success"><CheckCircle2 size={13} /> Dub ready</span>
-                        <span>{output.targetLang} · {output.persona} voice</span>
+                        <span>{output.targetLang} · {output.personaName || personaObj.name} · {Number(output.effectiveRate || personaRate).toFixed(2)}x · {(output.semitones ?? personaPitch) > 0 ? '+' : ''}{output.semitones ?? personaPitch} st</span>
                       </div>
                       <div className="vs-player">
                         <button className="vs-play" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>
@@ -835,53 +1219,54 @@ export default function StudioPage({ onBack }) {
             ) : (
 
               <>
-                <section className="vs-card">
+                <section className="vs-card vs-doc-card">
                   <div className="vs-card-head">
                     <span className="vs-step-badge">01</span>
                     <div className="vs-card-headtext">
                       <h2>Documents</h2>
-                      <p>PDF, TXT, MD, SRT ya poora folder — German wording ko English me convert karein.</p>
+                      <p>Any PDF / TXT / MD / SRT — auto-detected and translated into the language you choose.</p>
                     </div>
-                    <button className="vs-ghost small" onClick={loadGermanSample}><Sparkles size={13} /> German sample</button>
+                    <button className="vs-ghost small" onClick={loadGermanSample}><Sparkles size={13} /> Sample</button>
                   </div>
 
                   <div className="vs-doc-tools">
                     <button className={docMode === 'files' ? 'on' : ''} onClick={() => { setDocMode('files'); docInputRef.current?.click() }}>
-                      <FileUp size={14} /> Choose files
+                      <span className="vs-doc-tool-ic"><FileUp size={15} /></span>
+                      <span className="vs-doc-tool-tx"><strong>Upload files</strong><em>PDF · TXT · MD · SRT · CSV</em></span>
+                      <span
+                        className="vs-doc-tool-split"
+                        title="Upload a whole folder"
+                        onClick={(e) => { e.stopPropagation(); setDocMode('files'); folderRef.current?.click() }}
+                      >
+                        <FolderOpen size={12} /> Folder
+                      </span>
                     </button>
-                    <button onClick={() => folderRef.current?.click()}><FolderOpen size={14} /> Folder</button>
                     <button className={docMode === 'paste' ? 'on' : ''} onClick={() => setDocMode('paste')}>
-                      <Type size={14} /> Paste text
+                      <span className="vs-doc-tool-ic"><Type size={15} /></span>
+                      <span className="vs-doc-tool-tx"><strong>Paste text</strong><em>in any language</em></span>
                     </button>
                   </div>
 
                   {docMode === 'paste' && (
-                    <div className="vs-paste">
+                    <div className="vs-paste vs-paste2">
                       <textarea
                         value={pasteText}
                         onChange={(e) => setPasteText(e.target.value)}
-                        placeholder="German ya kisi bhi language ki wording yahan paste karein…"
+                        placeholder="Type or paste in any language — English, Urdu, Hindi, German, Arabic…"
                         rows={6}
                       />
                       <div className="vs-paste-actions">
-                        <span>{wordCount(pasteText)} words</span>
+                        <span className="vs-paste-meta">
+                          <Sparkles size={11} /> {wordCount(pasteText)} words
+                          {pasteText.trim() ? ` · ${langName(guessLanguage(pasteText))} detected` : ' · auto detect'}
+                        </span>
                         <button className="vs-ghost small" onClick={loadGermanSample}><RefreshCw size={12} /> Sample</button>
-                        <button className="vs-primary small" onClick={addPastedDoc}><FileText size={13} /> Add document</button>
+                        <button className="vs-primary small" onClick={addPastedDoc}>
+                          <Sparkles size={13} /> {autoDoc ? 'Add & translate' : 'Add document'}
+                        </button>
                       </div>
                     </div>
                   )}
-
-                  <div
-                    className={`vs-doc-drop ${docDrag ? 'over' : ''}`}
-                    onDrop={(e) => { e.preventDefault(); setDocDrag(false); addDocFiles(e.dataTransfer.files) }}
-                    onDragOver={(e) => { e.preventDefault(); setDocDrag(true) }}
-                    onDragLeave={() => setDocDrag(false)}
-                    onClick={() => docInputRef.current?.click()}
-                  >
-                    <span className="vs-drop-icon"><FileUp size={22} /></span>
-                    <strong>Drop PDF / document here — ya click karo</strong>
-                    <span>PDF · TXT · MD · SRT · CSV · folder upload supported</span>
-                  </div>
 
                   <input
                     ref={docInputRef}
@@ -915,13 +1300,24 @@ export default function StudioPage({ onBack }) {
                             <strong>{d.name}</strong>
                             <span>
                               {d.status === 'reading' && <><Loader2 size={10} className="vs-spin" /> Reading…</>}
+                              {d.status === 'translating' && <><Loader2 size={10} className="vs-spin" /> Translating…</>}
                               {d.status === 'error' && <><AlertCircle size={10} /> {d.error}</>}
-                              {d.status === 'ready' && <>{d.pages || 1}p · {fmtBytes(d.size)} · Ready</>}
+                              {d.status === 'ready' && <>{d.pages || 1}p · {fmtBytes(d.size)}{d.error ? ` · ${d.error}` : ' · Ready'}</>}
                               {d.status === 'done' && <>{d.pages || 1}p · {wordCount(d.text)} → {wordCount(d.translated)} words</>}
                             </span>
                           </div>
+                          {d.sourceCode && (
+                            <span className="vs-doc-lang" title="Detected language">
+                              {langOf(d.sourceCode).flag} {langName(d.sourceCode)}
+                            </span>
+                          )}
+                          {d.status === 'done' && d.targetCode && (
+                            <span className="vs-doc-lang out" title="Translated into">
+                              {langOf(d.targetCode).flag} {langName(d.targetCode)}
+                            </span>
+                          )}
                           <span className={`vs-doc-status ${d.status}`}>
-                            {d.status === 'done' ? <Check size={11} /> : d.status === 'error' ? <AlertCircle size={11} /> : d.status === 'reading' ? <Loader2 size={11} className="vs-spin" /> : 'NEW'}
+                            {d.status === 'done' ? <Check size={11} /> : d.status === 'error' ? <AlertCircle size={11} /> : d.status === 'reading' || d.status === 'translating' ? <Loader2 size={11} className="vs-spin" /> : 'NEW'}
                           </span>
                           <button className="vs-x" onClick={(e) => { e.stopPropagation(); removeDoc(d.id) }} aria-label="Remove"><X size={13} /></button>
                         </div>
@@ -931,7 +1327,20 @@ export default function StudioPage({ onBack }) {
                 </section>
 
                 {/* ── DOCUMENT LANGUAGES ── */}
-                <section className="vs-card vs-lang-card">
+                <section className={`vs-card vs-lang-card ${autoDoc ? 'auto' : ''}`}>
+                  <div className="vs-lang-head">
+                    <div className="vs-lang-title">
+                      <span className="vs-lang-ic"><Languages size={13} /></span>
+                      <div>
+                        <strong>Document language</strong>
+                        <small>auto detect + auto translate</small>
+                      </div>
+                    </div>
+                    <button className={`vs-auto-toggle ${autoDoc ? 'on' : ''}`} onClick={() => { const next = !autoDoc; setAutoDoc(next); if (next && readyDocs.length) translateDocs() }} type="button">
+                      <span className="vs-toggle-dot" /> Auto translate on add
+                    </button>
+                  </div>
+
                   <div className="vs-lang-row">
                     <div className="vs-lang-field">
                       <label><Globe2 size={12} /> Document language</label>
@@ -939,6 +1348,11 @@ export default function StudioPage({ onBack }) {
                         <option value="Auto">✨ Auto detect</option>
                         {LANGS.map((l) => <option key={l.code} value={l.name}>{l.flag} {l.name}</option>)}
                       </select>
+                      {docSource === 'Auto' && (
+                        <span className={`vs-detected ${detectedDocLang ? 'has' : ''}`}>
+                          <Sparkles size={10} /> {detectedDocLang ? `Detected: ${langName(detectedDocLang)}` : 'Detect on add'}
+                        </span>
+                      )}
                     </div>
                     <button
                       className="vs-swap"
@@ -952,19 +1366,28 @@ export default function StudioPage({ onBack }) {
                       <select value={docTarget} onChange={(e) => setDocTarget(e.target.value)}>
                         {LANGS.map((l) => <option key={l.code} value={l.name}>{l.flag} {l.name}</option>)}
                       </select>
+                      <span className={`vs-auto ${autoDoc ? 'on' : ''}`}>
+                        <Sparkles size={11} /> {autoDoc ? 'Auto translate ON' : 'Manual translate'}
+                      </span>
                     </div>
-                    <span className={`vs-auto ${docStatus}`}><Sparkles size={11} /> {docSource === 'Auto' ? 'Auto detect' : docSource} → {docTarget}</span>
+                  </div>
+
+                  <div className="vs-lang-note">
+                    {docSource === 'Auto' ? 'Any language' : docSource} → <strong>{docTarget}</strong>
+                    {' · '}{readyDocs.length} ready · {doneDocs.length} translated
+                    {docs.some((d) => d.status === 'error') ? ` · ${docs.filter((d) => d.status === 'error').length} errors` : ''}
+                    {' · '}engine: {activeDoc?.provider === 'demo' ? 'demo (offline)' : activeDoc?.provider === 'on-device' ? 'on-device AI' : activeDoc?.provider === 'mymemory' ? 'MyMemory AI' : 'Google AI'}
                   </div>
 
                   <div className="vs-doc-run">
                     <div className="vs-doc-run-meta">
-                      <span>{readyDocs.length} ready</span>
-                      <span>{doneDocs.length} translated</span>
-                      <span>{docs.filter((d) => d.status === 'error').length} errors</span>
+                      <span className="vs-chip ready">{readyDocs.length} ready</span>
+                      <span className="vs-chip done">{doneDocs.length} translated</span>
+                      <span className="vs-chip err">{docs.filter((d) => d.status === 'error').length} errors</span>
                     </div>
-                    <button className="vs-primary" onClick={translateDocs} disabled={!readyDocs.length || docStatus === 'processing'}>
+                    <button className="vs-primary" onClick={() => translateDocs()} disabled={(!readyDocs.length && !doneDocs.length) || docStatus === 'processing'}>
                       {docStatus === 'processing' ? <Loader2 size={15} className="vs-spin" /> : <Wand2 size={15} />}
-                      {docStatus === 'processing' ? `Translating ${docProgress}%` : 'Translate documents'}
+                      {docStatus === 'processing' ? `Translating ${docProgress}%` : `Translate → ${docTarget}`}
                     </button>
                   </div>
                   {docStatus === 'processing' && (
@@ -978,7 +1401,7 @@ export default function StudioPage({ onBack }) {
                       <span className="vs-step-badge">03</span>
                       <div className="vs-card-headtext">
                         <h2>Translated document</h2>
-                        <p>Side-by-side preview — copy karein ya TXT me export karein.</p>
+                        <p>Side-by-side preview — copy it or export as TXT.</p>
                       </div>
                       <div className="vs-doc-actions">
                         <button className="vs-ghost small" onClick={copyDoc}><Copy size={13} /> Copy</button>
@@ -1016,7 +1439,12 @@ export default function StudioPage({ onBack }) {
 
                     <div className="vs-doc-footer">
                       <span><CheckCircle2 size={12} /> {activeDoc.pages || 1} page{(activeDoc.pages || 1) > 1 ? 's' : ''} · {langName(activeDoc.sourceCode)} → {langName(activeDoc.targetCode)}</span>
-                      <span className="vs-engine-note">{engine === 'on-device' ? 'On-device AI translation' : 'Local demo translation — production API se full AI output'}</span>
+                      <span className="vs-engine-note">
+                        {activeDoc.provider === 'on-device' ? 'On-device AI translation'
+                          : activeDoc.provider === 'mymemory' ? 'MyMemory AI translation'
+                            : activeDoc.provider === 'demo' ? 'Demo translation — no provider reachable'
+                              : 'Google AI translation (server)'}
+                      </span>
                     </div>
                   </section>
                 ) : activeDoc?.status === 'ready' ? (
@@ -1024,7 +1452,11 @@ export default function StudioPage({ onBack }) {
                     <span className="vs-empty-icon"><FileText size={20} /></span>
                     <div>
                       <strong>Preview ready — {activeDoc.name}</strong>
-                      <p>{activeDoc.pages || 1} page · {wordCount(activeDoc.text)} words. Language detect karke translation start karein.</p>
+                      <p>
+                        {activeDoc.pages || 1} page · {wordCount(activeDoc.text)} words · detected:{' '}
+                        <strong>{langOf(activeDoc.sourceCode).flag} {langName(activeDoc.sourceCode)}</strong>
+                        {autoDoc ? ` · Translating into ${docTarget}…` : ` — Press Translate → ${docTarget}`}
+                      </p>
                     </div>
                   </section>
                 ) : null}

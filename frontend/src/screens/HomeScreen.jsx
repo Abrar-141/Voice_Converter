@@ -88,10 +88,60 @@ function Navbar({ onSignIn, onSignUp, mode, setMode }) {
 
 // ─── WAVEFORM MOCKUP ──────────────────────────────────────────────────────────
 function WaveformMockup() {
+  const [speaking, setSpeaking] = useState('')
+  const [caption, setCaption] = useState('')
+
+  useEffect(() => () => {
+    try { window.speechSynthesis?.cancel() } catch { /* noop */ }
+  }, [])
+
+  const speak = (kind, onDone) => {
+    const text = kind === 'hindi'
+      ? 'आपका स्वागत है वॉइस कन्वर्टर में'
+      : 'Welcome to Voice Converter'
+    const lang = kind === 'hindi' ? 'hi-IN' : 'en-US'
+    setCaption(text)
+    setSpeaking(kind)
+
+    const synth = typeof window !== 'undefined' ? window.speechSynthesis : null
+    if (!synth) {
+      setTimeout(() => { setSpeaking(''); onDone?.() }, 1900)
+      return
+    }
+    try {
+      synth.cancel()
+      const utter = new SpeechSynthesisUtterance(text)
+      utter.lang = lang
+      utter.rate = 0.95
+      utter.pitch = 1
+      const voice = (synth.getVoices() || []).find((v) => v.lang?.toLowerCase().startsWith(lang.slice(0, 2)))
+      if (voice) utter.voice = voice
+      utter.onend = () => { setSpeaking(''); onDone?.() }
+      utter.onerror = () => { setSpeaking(''); onDone?.() }
+      synth.speak(utter)
+    } catch {
+      setTimeout(() => { setSpeaking(''); onDone?.() }, 1600)
+    }
+  }
+
+  /* App Demo → pehle Hindi, phir automatically English */
+  const runDemo = () => {
+    setCaption('')
+    speak('hindi', () => {
+      setTimeout(() => speak('english'), 400)
+    })
+  }
+
+  useEffect(() => {
+    const handler = () => runDemo()
+    window.addEventListener('vc:home-demo', handler)
+    return () => window.removeEventListener('vc:home-demo', handler)
+  })
+
   return (
     <div className="vc-mockup">
       {/* Sound rings */}
-      <div className="vc-sound-rings">
+      <div className={`vc-sound-rings ${speaking ? 'live' : ''}`}>
         <div className="vc-ring" />
         <div className="vc-ring" />
         <div className="vc-ring" />
@@ -99,18 +149,32 @@ function WaveformMockup() {
       </div>
 
       <div className="vc-mockup-card">
-        <div className="vc-callers">
-          <div className="vc-caller">
+        <div className={`vc-callers ${speaking ? 'live' : ''}`}>
+          <button
+            type="button"
+            className={`vc-caller ${speaking === 'hindi' ? 'speaking' : ''}`}
+            onClick={() => speak('hindi')}
+            aria-label="Play Hindi welcome voice"
+            title="Tap to hear Hindi"
+          >
             <div className="vc-avatar blue">हि</div>
             <span>Hindi</span>
-          </div>
+            {speaking === 'hindi' && <em className="vc-speaking">🔊 Speaking</em>}
+          </button>
           <div className="vc-arrow">⇆</div>
-          <div className="vc-caller">
+          <button
+            type="button"
+            className={`vc-caller ${speaking === 'english' ? 'speaking' : ''}`}
+            onClick={() => speak('english')}
+            aria-label="Play English welcome voice"
+            title="Tap to hear English"
+          >
             <div className="vc-avatar white">En</div>
             <span>English</span>
-          </div>
+            {speaking === 'english' && <em className="vc-speaking">🔊 Speaking</em>}
+          </button>
         </div>
-        <div className="vc-wave">
+        <div className={`vc-wave ${speaking ? 'live' : ''}`}>
           {[...Array(28)].map((_, i) => (
             <div key={i} className="vc-bar" style={{ animationDelay: `${i * 0.06}s` }} />
           ))}
@@ -120,6 +184,9 @@ function WaveformMockup() {
           <span className="vc-badge purple">Hindi ⇆ English</span>
         </div>
         <div className="vc-latency">⚡ &lt;1.2s latency</div>
+        <p className={`vc-voice-caption ${caption ? 'show' : ''}`}>
+          🔊 {caption || 'Tap Hindi or English to hear the welcome voice'}
+        </p>
       </div>
     </div>
   )
@@ -146,7 +213,13 @@ function Hero({ onGetStarted }) {
         </ul>
         <div className="vc-hero-btns">
           <button className="vc-btn-primary" onClick={onGetStarted}>Get Started Free</button>
-          <button className="vc-btn-ghost"><Play size={14} /> App Demo</button>
+          <button
+            className="vc-btn-ghost vc-btn-demo"
+            onClick={() => window.dispatchEvent(new CustomEvent('vc:home-demo'))}
+            title="Play the Hindi + English demo voice"
+          >
+            <Play size={14} /> App Demo
+          </button>
         </div>
       </div>
       <div className="vc-hero-right">
@@ -364,9 +437,9 @@ function WorldMap() {
                 <Geography
                   key={geo.rsmKey}
                   geography={geo}
-                  fill="rgba(59,130,246,0.1)"
-                  stroke="rgba(99,102,241,0.45)"
-                  strokeWidth={0.4}
+                  fill="rgba(37,99,235,0.22)"
+                  stroke="rgba(37,99,235,0.55)"
+                  strokeWidth={0.6}
                   style={{
                     default: { outline: 'none' },
                     hover:   { fill: 'rgba(99,102,241,0.3)', outline: 'none', cursor: 'default' },
@@ -459,7 +532,7 @@ const MODES = [
     label: 'Hindi → English',
     inputLang: 'Hindi', outputLang: 'English',
     inputText: 'नमस्कार! कैसे हैं आप? क्या हम आज का प्रोजेक्ट शुरू करें?',
-    outputText: 'Hello! How are you? Shall we start today\'s project?',
+    outputText: "Hello! How are you? Shall we start today's project?",
     inputFlag: '🇮🇳', outputFlag: '🇬🇧',
   },
   {
@@ -472,7 +545,7 @@ const MODES = [
   {
     label: 'English → Arabic',
     inputLang: 'English', outputLang: 'Arabic',
-    inputText: 'Good morning! Let\'s discuss the project timeline and deliverables.',
+    inputText: "Good morning! Let's discuss the project timeline and deliverables.",
     outputText: 'صباح الخير! دعنا نناقش الجدول الزمني للمشروع والمخرجات.',
     inputFlag: '🇬🇧', outputFlag: '🇸🇦',
   },
@@ -610,6 +683,7 @@ function Simulator() {
     </section>
   )
 }
+
 
 // ─── REVIEWS ───────────────────────────────────────────────────────────────────
 function Reviews() {
@@ -780,10 +854,10 @@ export default function HomeScreen({ onSignIn, onSignUp }) {
       <div className="vc-mesh-blob bottom" />
       <Navbar onSignIn={onSignIn} onSignUp={onSignUp} mode={mode} setMode={setMode} />
       <Hero onGetStarted={onSignUp} />
-      <Metrics />
       <Features />
       <WorldMap />
       <Simulator />
+      <Metrics />
       <Reviews />
       <AboutSection />
       <Footer />
