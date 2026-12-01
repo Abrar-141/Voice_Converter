@@ -18,7 +18,7 @@ const path = require('node:path')
 const fs = require('node:fs')
 const net = require('node:net')
 
-const ROOT = path.resolve(__dirname, '..')
+const ROOT = path.resolve(__dirname, '..', '..')
 const isWin = process.platform === 'win32'
 
 // npm ships this file next to the node executable — spawning it directly is

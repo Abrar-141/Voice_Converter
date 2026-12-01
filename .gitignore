@@ -16,8 +16,12 @@ build/
 *.log
 **/logs/
 
-# cloudflared binary downloaded by scripts/share.js
-scripts/bin/
+# cloudflared binary downloaded by `npm run share`
+**/scripts/bin/
+
+# local tooling (GitHub par nahi chahiye)
+.claude/
+check-css.ps1
 
 # OS
 .DS_Store

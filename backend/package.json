@@ -5,7 +5,13 @@
   "main": "server.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "node scripts/dev.js",
     "start": "node server.js",
+    "build:web": "npm --prefix ../frontend run build",
+    "start:web": "npm --prefix ../frontend run build && node server.js",
+    "build:all": "npm --prefix ../frontend run build && npm --prefix ../admin run build",
+    "install:all": "npm install && npm --prefix ../frontend install && npm --prefix ../admin install",
+    "share": "node scripts/share.js",
     "reset-password": "node scripts/reset-password.js"
   },
   "keywords": [],

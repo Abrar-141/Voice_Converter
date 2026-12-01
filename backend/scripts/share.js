@@ -20,7 +20,7 @@ const net = require('node:net')
 const http = require('node:http')
 const https = require('node:https')
 
-const ROOT = path.resolve(__dirname, '..')
+const ROOT = path.resolve(__dirname, '..', '..')
 const PORT = Number(process.env.PORT || 5000)
 const isWin = process.platform === 'win32'
 const BIN_DIR = path.join(__dirname, 'bin')

@@ -34,10 +34,12 @@
 ### Step 2.1 — Setup (sirf ek dafa)
 
 ```powershell
-cd d:\Voice_Converter
+cd d:\Voice_Converter\backend
 node -v                  # v18 ya usse ooper hona chahiye
-npm run install:all      # backend + frontend + admin packages
+npm run install:all      # backend + frontend + admin ke packages
 ```
+
+> Saare commands **`backend`** folder se chalte hain (scripts wahin hain).
 
 ### Step 2.2 — `backend\.env` banao (sirf ek dafa)
 
@@ -67,6 +69,7 @@ VITE_SOCKET_URL=http://localhost:5000
 ### Step 2.4 — Roz ka kaam (development)
 
 ```powershell
+cd d:\Voice_Converter\backend
 npm run dev
 ```
 
@@ -81,6 +84,7 @@ Band karna: **Ctrl + C** (teeno ek saath band ho jate hain)
 ### Step 2.5 — Local par production jaisa test (ek hi port)
 
 ```powershell
+cd d:\Voice_Converter\backend
 npm run start:web
 ```
 
@@ -90,6 +94,7 @@ Check: http://localhost:5000/health → `{"status":"OK",...}`
 ## 3. Free public link (turant share)
 
 ```powershell
+cd d:\Voice_Converter\backend
 npm run share
 ```
 
@@ -127,21 +132,29 @@ Terminal mein aisa aayega:
    mongodb+srv://USER:PASSWORD@cluster0.xxxxx.mongodb.net/voice_converter?retryWrites=true&w=majority
    ```
 
-### Step 4.2 — Render par deploy (repo mein `render.yaml` ready hai)
+### Step 4.2 — Render par deploy (manual — 4 field bharne hain)
 
 1. https://dashboard.render.com → **GitHub** se sign up → repo access do
-2. **New +** → **Blueprint** → repo `Abrar-141/Voice_Converter` select → **Apply**
-3. Sirf ye value maangega:
+2. **New +** → **Web Service** → repo `Abrar-141/Voice_Converter` → **Connect**
+3. Ye 4 field bharo (baqi default chhod do):
+   | Field | Value |
+   |---|---|
+   | **Root Directory** | *(khali chhodo — repo root)* |
+   | **Build Command** | `npm --prefix frontend install && npm --prefix frontend run build && npm --prefix backend install` |
+   | **Start Command** | `node backend/server.js` |
+   | **Health Check Path** | `/health` |
+4. **Environment** → **Add Environment Variable**:
    | Key | Value |
    |---|---|
    | `MONGO_URI` | Step 4.1 wali string |
-   (`JWT_SECRET` khud generate hota hai)
-4. **Apply** → 3-5 min wait → aapka link:
+   | `JWT_SECRET` | koi lamba random string (Render mein "Generate" button bhi hai) |
+5. **Create Web Service** → 3-5 min wait → aapka link:
    ```
    https://voice-converter.onrender.com
    ```
 
 > Isme frontend + API + socket **ek hi service** par hain — koi Vercel, koi CORS setup nahi.
+> `Auto-Deploy` on rahe to `git push` par khud update hota rahega.
 
 ### Step 4.3 — Deploy ke baad check
 
@@ -239,14 +252,17 @@ PWA ke liye ye files app mein already hain: `manifest.webmanifest`, `sw.js`, `ic
 
 ## 8. Commands cheat-sheet
 
+> Saare commands `cd d:\Voice_Converter\backend` ke baad chalane hain.
+
 | Command | Kya karta hai |
 |---|---|
-| `npm run install:all` | sab packages install (ek dafa) |
+| `npm run install:all` | sab packages install (backend + frontend + admin, ek dafa) |
 | `npm run dev` | development: frontend 3000 + backend 5000 + admin 5173 |
 | `npm run build:web` | frontend ka production build (`frontend/dist`) |
 | `npm run start:web` | build + ek hi port 5000 par poori app |
 | `npm run share` | **free public link** (temporary) |
-| `npm run build` | frontend + admin dono ka build |
+| `npm run build:all` | frontend + admin dono ka build |
+| `npm start` | sirf backend (frontend/dist serve karta hai agar build ho) |
 | `git push` | live site auto update (Render) |
 
 | Local URL | Kaam |
@@ -294,13 +310,12 @@ PWA ke liye ye files app mein already hain: `manifest.webmanifest`, `sw.js`, `ic
 Voice_Converter/
 ├─ backend/            Express + Socket.IO + Mongoose (API + frontend serve)
 │  ├─ server.js        /api routes, /health, frontend/dist serve
+│  ├─ scripts/         dev.js (npm run dev), share.js (npm run share), reset-password.js
 │  └─ src/{config,models,routes}
 ├─ frontend/           Vite + React (PWA)
 │  ├─ public/          manifest.webmanifest, sw.js, icons/, privacy.html, .well-known/
 │  └─ src/{screens,components,css,api,services}
-├─ admin/              Vite + React admin panel (alag app)
-├─ scripts/            dev.js (npm run dev), share.js (npm run share)
-├─ render.yaml         Render blueprint (ek hi service)
+├─ admin/              Vite + React admin panel
 └─ README.md           ye guide
 ```
 
