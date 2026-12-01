@@ -10,7 +10,7 @@
  *   3) Cloudflare quick tunnel -> https://xxxx.trycloudflare.com
  *
  * Link tab tak chalta hai jab tak ye terminal khula hai.
- * 24/7 permanent link ke liye DEPLOY.md (Render free) dekho.
+ * 24/7 permanent link ke liye README.md -> Section 4 (Render free) dekho.
  */
 
 const { spawn, spawnSync } = require('node:child_process')
@@ -209,7 +209,7 @@ async function main() {
     log(`${C.red}koi tunnel provider kaam nahi kiya.${C.reset}`)
     log(`${C.dim}   Cloudflare aapke ISP par blocked ho sakta hai. Options:${C.reset}`)
     log(`${C.dim}   1) Mobile hotspot se try karo:  npm run share${C.reset}`)
-    log(`${C.dim}   2) 24/7 permanent link: DEPLOY.md -> Section 15 (Render free)${C.reset}`)
+    log(`${C.dim}   2) 24/7 permanent link: README.md -> Section 4 (Render free)${C.reset}`)
     process.exit(1)
   }
 
