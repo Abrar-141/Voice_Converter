@@ -10,6 +10,7 @@ import {
 import '../css/ChatPage.css'
 import apiClient from '../api/client'
 import { translateMeetingText } from '../services/meetingNotes'
+import { readAvatar, PROFILE_EVENT } from '../api/profile'
 
 const LANGS = [
   'English', 'Hindi', 'Urdu', 'Spanish', 'French', 'Arabic', 'Japanese',
@@ -327,6 +328,17 @@ export default function ChatPage({ onOpenSettings, onOpenPricing }) {
       return u?.username || u?.name || 'You'
     } catch { return 'You' }
   })
+  /* Settings mein upload ki hui profile picture (yahi chat profile / members list mein dikhti hai) */
+  const [meAvatar, setMeAvatar] = useState(() => readAvatar())
+  useEffect(() => {
+    const onProfile = () => setMeAvatar(readAvatar())
+    window.addEventListener(PROFILE_EVENT, onProfile)
+    window.addEventListener('storage', onProfile)
+    return () => {
+      window.removeEventListener(PROFILE_EVENT, onProfile)
+      window.removeEventListener('storage', onProfile)
+    }
+  }, [])
 
   /* create / join modal */
   const [createOpen, setCreateOpen] = useState(false)
@@ -1355,7 +1367,7 @@ export default function ChatPage({ onOpenSettings, onOpenPricing }) {
                 </div>
                 <div className="cg-members-list">
                   <div className="cg-member-row">
-                    <span className="cg-member-ava me">{initials(meName)}</span>
+                    <span className="cg-member-ava me">{meAvatar ? <img src={meAvatar} alt={meName} /> : initials(meName)}</span>
                     <span className="cg-member-info">
                       <strong>{meName} <em>you</em></strong>
                       <span>{active?.admin !== false ? 'Admin' : 'Member'}</span>
@@ -1477,7 +1489,7 @@ export default function ChatPage({ onOpenSettings, onOpenPricing }) {
           )}
 
 <div className="cg-userbar">
-            <span className="cg-user-ava" style={{ background: 'linear-gradient(135deg,#00a884,#22d3ee)' }}>{initials(meName)}</span>
+            <span className="cg-user-ava" style={{ background: 'linear-gradient(135deg,#00a884,#22d3ee)' }}>{meAvatar ? <img src={meAvatar} alt={meName} /> : initials(meName)}</span>
             <div className="cg-user-meta">
               <strong>{meName}</strong>
               <span>
@@ -1719,7 +1731,7 @@ export default function ChatPage({ onOpenSettings, onOpenPricing }) {
 
             <div className="cg-profile-body">
               <span className="cg-profile-avatar" style={{ background: profileMember.gradient }}>
-                {initials(profileMember.name)}
+                {profileMember.me && meAvatar ? <img src={meAvatar} alt={profileMember.name} /> : initials(profileMember.name)}
               </span>
 
               <h3 className="cg-profile-name">{profileMember.name}</h3>
@@ -1920,7 +1932,7 @@ export default function ChatPage({ onOpenSettings, onOpenPricing }) {
               </div>
               <div className="cg-smembers">
                 <div className="cg-smember">
-                  <span className="cg-avatar" style={{ background: 'linear-gradient(135deg,#00a884,#22d3ee)' }}>YO</span>
+                  <span className="cg-avatar" style={{ background: 'linear-gradient(135deg,#00a884,#22d3ee)' }}>{meAvatar ? <img src={meAvatar} alt={meName} /> : initials(meName)}</span>
                   <span className="cg-smember-nm">You <small>admin</small></span>
                   <Crown size={12} className="cg-crown" />
                 </div>

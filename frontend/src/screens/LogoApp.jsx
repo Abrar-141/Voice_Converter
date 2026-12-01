@@ -82,6 +82,17 @@ export default function LogoApp() {
     } catch { /* noop */ }
   }, [page])
 
+  /* avatar/naam kisi bhi page par badle → nav + header turant update */
+  useEffect(() => {
+    const onProfile = (event) => {
+      const detail = event?.detail
+      if (!detail) return
+      setUser((prev) => (prev ? { ...prev, ...detail } : prev))
+    }
+    window.addEventListener('vc:profile', onProfile)
+    return () => window.removeEventListener('vc:profile', onProfile)
+  }, [])
+
   const openAuth = (tab) => { setPage(tab === 'login' ? 'login' : 'signup') }
   const goHome = () => setPage('home2')
   const logout = () => {

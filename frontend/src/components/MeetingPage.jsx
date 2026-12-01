@@ -17,7 +17,23 @@ import {
 } from '../services/meetingNotes'
 import apiClient from '../api/client'
 import { consumePoints } from '../api/points'
+import { readAvatar, PROFILE_EVENT } from '../api/profile'
 const API_BASE = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:5000' : '')
+
+/* Settings wali profile picture (camera off hone par tile/thumb/person list mein dikhti hai) */
+const useMyAvatar = () => {
+  const [avatar, setAvatar] = useState(() => readAvatar())
+  useEffect(() => {
+    const sync = () => setAvatar(readAvatar())
+    window.addEventListener(PROFILE_EVENT, sync)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.removeEventListener(PROFILE_EVENT, sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [])
+  return avatar
+}
 
 const LANGS = [
   'English', 'Hindi', 'Urdu', 'Spanish', 'French', 'Arabic', 'Japanese',
@@ -2515,6 +2531,8 @@ export default function MeetingPage({ onBack, initialRoomId = '', onOpenPricing 
     ...participants.map((p) => ({ ...p, micOn: p.micOn && !mutedAll })),
   ]
 
+  /* Settings wali profile picture — camera off hone par dikhti hai */
+  const meAvatar = useMyAvatar()
   const initial = name.trim().charAt(0).toUpperCase() || 'Y'
   /* Join only works with a full link; Start also works with an empty input */
   const canJoinRoom = Boolean(extractLinkRoomId(roomInput))
@@ -3501,7 +3519,7 @@ export default function MeetingPage({ onBack, initialRoomId = '', onOpenPricing 
                 {camOn ? (
                   <video ref={attachStream} className="zm-preview-video-el" autoPlay playsInline muted />
                 ) : (
-                  <div className="zm-preview-avatar" style={{ background: GRADS[0] }}>{initial}</div>
+                  <div className="zm-preview-avatar" style={{ background: GRADS[0] }}>{meAvatar ? <img src={meAvatar} alt={name || 'me'} /> : initial}</div>
                 )}
 
                 <span className="zm-preview-name">
@@ -3780,7 +3798,9 @@ export default function MeetingPage({ onBack, initialRoomId = '', onOpenPricing 
                     ) : !t.me && t.camOn ? (
                       <Video size={18} />
                     ) : (
-                      <span className="zm-thumb-avatar">{(t.name || (t.me ? 'Y' : '?')).charAt(0).toUpperCase()}</span>
+                      <span className="zm-thumb-avatar">
+                        {t.me && meAvatar ? <img src={meAvatar} alt={t.name || 'me'} /> : (t.name || (t.me ? 'Y' : '?')).charAt(0).toUpperCase()}
+                      </span>
                     )}
                     <span className="zm-thumb-name">{t.me ? (t.name || 'You') : t.name}</span>
                   </div>
@@ -3797,7 +3817,9 @@ export default function MeetingPage({ onBack, initialRoomId = '', onOpenPricing 
                   ) : !t.me && t.camOn ? (
                     <span className="zm-tile-cam"><Video size={26} /></span>
                   ) : (
-                    <span className="zm-tile-avatar">{t.name.charAt(0).toUpperCase() || (t.me ? 'Y' : '?')}</span>
+                    <span className="zm-tile-avatar">
+                      {t.me && meAvatar ? <img src={meAvatar} alt={t.name || 'me'} /> : (t.name.charAt(0).toUpperCase() || (t.me ? 'Y' : '?'))}
+                    </span>
                   )}
 
                   {speakerIdx === i && t.micOn && (
@@ -3849,7 +3871,7 @@ export default function MeetingPage({ onBack, initialRoomId = '', onOpenPricing 
                   </div>
 
                   <div className="zm-person me">
-                    <span className="zm-person-avatar" style={{ background: GRADS[0] }}>{(name || 'Y').charAt(0).toUpperCase()}</span>
+                    <span className="zm-person-avatar" style={{ background: GRADS[0] }}>{meAvatar ? <img src={meAvatar} alt={name || 'me'} /> : (name || 'Y').charAt(0).toUpperCase()}</span>
                     <div className="zm-person-info">
                       <span>{name || 'You'}</span>
                       <small>

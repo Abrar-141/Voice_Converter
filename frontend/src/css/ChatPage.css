@@ -3372,3 +3372,9 @@ html:not([data-mode="light"]) .cg-root .cg-main-groups .cg-gd-empty { color: #db
   font-family: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer;
 }
 .cg-plan-close:hover { background: #e2ecff; }
+
+/* profile picture (Settings se) - circular avatars mein image */
+.cg-user-ava img, .cg-member-ava img, .cg-avatar img, .cg-profile-avatar img {
+  width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block;
+}
+.cg-user-ava, .cg-member-ava, .cg-avatar, .cg-profile-avatar { overflow: hidden; }

@@ -10,6 +10,7 @@ import {
 import '../css/CallPage.css'
 import apiClient from '../api/client'
 import { translateMeetingText } from '../services/meetingNotes'
+import { readAvatar, PROFILE_EVENT } from '../api/profile'
 import { consumePoints } from '../api/points'
 
 const LANGS = [
@@ -236,6 +237,17 @@ export default function CallPage({ onOpenPricing }) {
   const [username, setUsername] = useState(() => {
     try { return localStorage.getItem('vc_username') || '' } catch { return '' }
   })
+  /* Settings wali profile picture — call profile card mein dikhti hai */
+  const [meAvatar, setMeAvatar] = useState(() => readAvatar())
+  useEffect(() => {
+    const onProfile = () => setMeAvatar(readAvatar())
+    window.addEventListener(PROFILE_EVENT, onProfile)
+    window.addEventListener('storage', onProfile)
+    return () => {
+      window.removeEventListener(PROFILE_EVENT, onProfile)
+      window.removeEventListener('storage', onProfile)
+    }
+  }, [])
   const [nameModalOpen, setNameModalOpen] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
   const [requests, setRequests] = useState([])
@@ -1591,7 +1603,7 @@ export default function CallPage({ onOpenPricing }) {
                 {/* your profile + invite link */}
                 <div className="call-invite-card">
                   <div className="call-invite-top">
-                    <span className="call-invite-avatar">{(username || '?').charAt(0).toUpperCase()}</span>
+                    <span className="call-invite-avatar">{meAvatar ? <img src={meAvatar} alt={username || 'me'} /> : (username || '?').charAt(0).toUpperCase()}</span>
                     <div className="call-invite-info">
                       <span className="call-invite-name">@{username || 'username'}</span>
                       <span className="call-invite-sub">This is your add-friend username</span>
@@ -1804,7 +1816,7 @@ export default function CallPage({ onOpenPricing }) {
             <div className="call-settings-body">
               <div className="call-invite-card">
                 <div className="call-invite-top">
-                  <span className="call-invite-avatar">{initials(profileName || 'You')}</span>
+                  <span className="call-invite-avatar">{meAvatar ? <img src={meAvatar} alt={profileName || 'me'} /> : initials(profileName || 'You')}</span>
                   <div className="call-invite-info">
                     <span className="call-invite-name">{profileName || 'You'}</span>
                     <span className="call-invite-sub">@{username || 'username'} · your chat profile</span>

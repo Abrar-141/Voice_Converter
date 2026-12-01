@@ -6,6 +6,7 @@ import {
   Globe2, HardDrive,
 } from 'lucide-react'
 import '../css/SettingsPage.css'
+import { patchProfile } from '../api/profile'
 
 const LANGS = ['Hindi', 'Urdu', 'English', 'Spanish', 'French', 'Arabic', 'Japanese']
 const PERSONAS = ['Deep Male', 'Gentle Female', 'Studio Crisp', 'Natural Conversational']
@@ -159,6 +160,15 @@ export default function SettingsPage({ onBack, onLogout, onOpenPricing }) {
           setUname(data.profile.username ? `@${data.profile.username}` : '')
           setPhone(data.profile.phone || '')
           setBio(data.profile.bio || '')
+          if (data.profile.avatar !== undefined) setAvatar(data.profile.avatar || null)
+          /* poore app (nav / chat / meeting) ko naya avatar + naam bhejo */
+          patchProfile({
+            name: data.profile.name || '',
+            username: data.profile.username || '',
+            email: data.profile.email || email,
+            phone: data.profile.phone || '',
+            avatar: data.profile.avatar || '',
+          })
         }
       }
       try {
@@ -207,6 +217,14 @@ export default function SettingsPage({ onBack, onLogout, onOpenPricing }) {
         setPhone(profile.phone || '')
         setBio(profile.bio || '')
         if (profile.avatar) setAvatar(profile.avatar)
+        /* avatar/naam local user mirror mein bhi rakho (nav, chat, meeting use karte hain) */
+        patchProfile({
+          name: profile.name || '',
+          username: profile.username || '',
+          email: profile.email || '',
+          phone: profile.phone || '',
+          avatar: profile.avatar || '',
+        })
         setEmailVerified(Boolean(profile.emailVerified))
         setAuthed(true)
         setPrefs((p) => ({

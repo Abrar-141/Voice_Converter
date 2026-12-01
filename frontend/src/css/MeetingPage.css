@@ -3640,3 +3640,9 @@ html:not([data-mode="light"]) .zm-root .zm-lobby-card .zm-lobby-error { color: #
   filter: none;
   box-shadow: none;
 }
+
+/* profile picture - camera off hone par tile/thumb/person list mein */
+.zm-tile-avatar img, .zm-thumb-avatar img, .zm-person-avatar img, .zm-preview-avatar img {
+  width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block;
+}
+.zm-tile-avatar, .zm-thumb-avatar, .zm-person-avatar, .zm-preview-avatar { overflow: hidden; }

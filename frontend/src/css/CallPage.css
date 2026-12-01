@@ -2475,3 +2475,9 @@ html:not([data-mode="light"]) .call-root .call-msgs-empty p { color: #dbeafe; }
 .call-root .call-msg .call-voice-play:hover { background: #cfe0ff; }
 .call-root .call-msg-del { background: #ffffff; border-color: #cfe0ff; color: #46679e; }
 .call-root .call-msg-del:hover { background: #fee2e2; border-color: #fca5a5; color: #b42318; }
+
+/* profile picture - call invite/profile card */
+.call-invite-avatar img {
+  width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block;
+}
+.call-invite-avatar { overflow: hidden; }
