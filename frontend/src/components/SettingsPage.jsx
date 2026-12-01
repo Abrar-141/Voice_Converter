@@ -12,25 +12,6 @@ const PERSONAS = ['Deep Male', 'Gentle Female', 'Studio Crisp', 'Natural Convers
 const SPEEDS = [0.8, 1, 1.2]
 const THEMES = ['dark', 'neon', 'light', 'system']
 
-const DEVICES_INIT = [
-  { id: 1, name: 'Chrome — Windows 11', place: 'Lahore, PK', now: true },
-  { id: 2, name: 'Safari — iPhone 15', place: 'Lahore, PK', now: false },
-  { id: 3, name: 'Edge — Windows 10', place: 'Dubai, AE', now: false },
-]
-
-const LOGS_INIT = [
-  { id: 1, date: '09 Oct 2026', time: '08:45 PM', duration: '12:34', name: 'Emma Wilson', pair: 'Hindi ⇄ English' },
-  { id: 2, date: '08 Oct 2026', time: '02:10 PM', duration: '05:02', name: 'Diego Martín', pair: 'Hindi ⇄ Spanish' },
-  { id: 3, date: '07 Oct 2026', time: '07:30 PM', duration: '21:47', name: 'Sara Khan', pair: 'Urdu ⇄ English' },
-  { id: 4, date: '06 Oct 2026', time: '11:15 AM', duration: '03:18', name: 'Yuki Tanaka', pair: 'Hindi ⇄ Japanese' },
-]
-
-const RECORDINGS_INIT = [
-  { id: 1, name: 'Call with Emma Wilson', date: '09 Oct · 12:34 min', size: '3.4 MB' },
-  { id: 2, name: 'Team Meeting — Dev Team', date: '08 Oct · 24:10 min', size: '6.8 MB' },
-  { id: 3, name: 'Call with Diego Martín', date: '08 Oct · 05:02 min', size: '1.5 MB' },
-]
-
 const SECTIONS = [
   { id: 'st-profile', label: 'Account & Profile', icon: User },
   { id: 'st-audio', label: 'Audio & Hardware', icon: Mic },
@@ -135,7 +116,7 @@ function Sel({ value, onChange, options }) {
 /* ── LOGIC — APPEND MARKER ── */
 
 /* ── Settings & Preferences — enterprise control center ── */
-export default function SettingsPage({ onBack, onLogout }) {
+export default function SettingsPage({ onBack, onLogout, onOpenPricing }) {
   const [prefs, setPrefs] = useState(loadPrefs)
   const set = (k, v) => setPrefs((p) => ({ ...p, [k]: v }))
 
@@ -159,6 +140,12 @@ export default function SettingsPage({ onBack, onLogout }) {
   const [dangerMsg, setDangerMsg] = useState('')
 
   const markStatus = (section, status) => setSectionStatus((s) => ({ ...s, [section]: status }))
+
+  /* chhota success message (header mein dikhta hai) */
+  const flash = (msg) => {
+    setToast(msg)
+    setTimeout(() => setToast(''), 3200)
+  }
 
   /* ek section ko alag save karo — backend + local mirror */
   const saveSection = async (section, payloadData) => {
@@ -220,6 +207,7 @@ export default function SettingsPage({ onBack, onLogout }) {
         setPhone(profile.phone || '')
         setBio(profile.bio || '')
         if (profile.avatar) setAvatar(profile.avatar)
+        setEmailVerified(Boolean(profile.emailVerified))
         setAuthed(true)
         setPrefs((p) => ({
           ...p,
@@ -227,6 +215,9 @@ export default function SettingsPage({ onBack, onLogout }) {
           ...(settings.appearance || {}), ...(settings.history || {}), ...(settings.billing || {}),
         }))
         if (settings.billing?.invoiceEmail) setInvoiceEmail(settings.billing.invoiceEmail)
+        /* real sessions + real history/recordings */
+        loadSessions()
+        loadActivity()
       })
       .catch(() => setAuthed(false))
       .finally(() => setSectionsLoading(false))
@@ -235,6 +226,7 @@ export default function SettingsPage({ onBack, onLogout }) {
       .then((b) => {
         setPrefs((p) => ({
           ...p,
+          plan: b.plan || p.plan || 'free',
           points: Number(b.points ?? p.points),
           minutesLeft: Math.max(0, Number(b.usage?.remaining ?? p.minutesLeft)) + Number(b.credits?.minutes || 0),
           minutesTotal: Number(b.usage?.minutesLimit ?? p.minutesTotal),
@@ -243,6 +235,88 @@ export default function SettingsPage({ onBack, onLogout }) {
       .catch(() => { /* guest */ })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  /* ══════════ real data loaders + actions ══════════ */
+
+  /* devices = real login sessions */
+  const loadSessions = async () => {
+    if (!getToken()) return
+    setDevicesLoading(true)
+    try {
+      const data = await apiCall('/api/settings/sessions')
+      setDevices(Array.isArray(data?.sessions) ? data.sessions : [])
+    } catch { /* guest / expired */ } finally { setDevicesLoading(false) }
+  }
+
+  const logoutOtherDevices = async () => {
+    if (!getToken()) return
+    try {
+      const data = await apiCall('/api/settings/sessions', { method: 'DELETE' })
+      setDevices(Array.isArray(data?.sessions) ? data.sessions : [])
+      flash('Baaki saare devices logout ho gaye ✓')
+    } catch (err) {
+      setSyncError(err.message || 'Logout failed')
+      setTimeout(() => setSyncError(''), 4000)
+    }
+  }
+
+  const logoutDevice = async (id) => {
+    try {
+      await apiCall(`/api/settings/sessions/${id}`, { method: 'DELETE' })
+      setDevices((prev) => prev.filter((d) => d.id !== id))
+      flash('Device logout ho gaya ✓')
+    } catch (err) {
+      setSyncError(err.message || 'Could not remove device')
+      setTimeout(() => setSyncError(''), 4000)
+    }
+  }
+
+  /* call history + recordings = real meetings from DB */
+  const loadActivity = async () => {
+    if (!getToken()) return
+    setActivityLoading(true)
+    try {
+      const data = await apiCall('/api/settings/activity')
+      setLogs(Array.isArray(data?.logs) ? data.logs : [])
+      setRecordings(Array.isArray(data?.recordings) ? data.recordings : [])
+      if (data?.storage) setStorage(data.storage)
+    } catch { /* guest */ } finally { setActivityLoading(false) }
+  }
+
+  /* email verify (6-digit code — DB mein verified flag set hota hai) */
+  const sendEmailCode = async () => {
+    setVerifyMsg('')
+    if (!getToken()) { setVerifyMsg('Log in to verify your email'); return }
+    try {
+      const data = await apiCall('/api/auth/request-code', { method: 'POST', body: JSON.stringify({ email, purpose: 'signup' }) })
+      setVerifyStep('code')
+      setVerifyMsg(data?.devCode ? `Demo code: ${data.devCode}` : 'Code bhej diya — inbox dekho')
+    } catch (err) { setVerifyMsg(err.message || 'Code send failed') }
+  }
+
+  const confirmEmailCode = async () => {
+    setVerifyMsg('')
+    try {
+      await apiCall('/api/auth/verify-code', { method: 'POST', body: JSON.stringify({ email, purpose: 'signup', code: verifyCode }) })
+      setEmailVerified(true)
+      setVerifyStep('done')
+      setVerifyCode('')
+      setVerifyMsg('Email verified ✓')
+    } catch (err) { setVerifyMsg(err.message || 'Code galat hai') }
+  }
+
+  /* saari preference sections reset */
+  const resetAllSettings = async () => {
+    setDangerMsg('')
+    if (!getToken()) { setDangerMsg('Log in to reset settings'); return }
+    try {
+      await apiCall('/api/settings/sections', { method: 'DELETE' })
+      try { localStorage.removeItem('vc_settings_sections') } catch { /* noop */ }
+      setDangerMsg('Saari settings reset ho gayin — reload ho raha hai…')
+      setTimeout(() => window.location.reload(), 700)
+    } catch (err) { setDangerMsg(err.message || 'Reset failed') }
+  }
+
 
   const readAvatar = (file) => new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -331,16 +405,18 @@ export default function SettingsPage({ onBack, onLogout }) {
     return () => window.removeEventListener('vc-theme-change', sync)
   }, [])
 
-  /* profile */
+  /* profile — sab real data backend se aata hai (koi demo value nahi) */
   const [avatar, setAvatar] = useState(null)
-  const [name, setName] = useState('Abrar Ahmad')
-  const [uname, setUname] = useState('@abrar141')
-  const [email, setEmail] = useState('abrar@voiceconverter.app')
-  const [phone, setPhone] = useState('+92 300 1234567')
-  const [emailOk, setEmailOk] = useState(true)
-  const [phoneOk, setPhoneOk] = useState(false)
-  const [resetSent, setResetSent] = useState(false)
-  const [accounts, setAccounts] = useState({ Google: true, GitHub: false })
+  const [name, setName] = useState('')
+  const [uname, setUname] = useState('')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [emailVerified, setEmailVerified] = useState(false)
+  const [verifyStep, setVerifyStep] = useState('idle')   // idle | code | done
+  const [verifyCode, setVerifyCode] = useState('')
+  const [verifyMsg, setVerifyMsg] = useState('')
+  const [accounts] = useState({ Google: false, GitHub: false })
+  const [toast, setToast] = useState('')
   const avatarRef = useRef(null)
   const onAvatar = async (e) => {
     const f = e.target.files?.[0]
@@ -368,8 +444,9 @@ export default function SettingsPage({ onBack, onLogout }) {
     }
   }
 
-  /* devices */
-  const [devices, setDevices] = useState(DEVICES_INIT)
+  /* devices — real sessions (backend) */
+  const [devices, setDevices] = useState([])
+  const [devicesLoading, setDevicesLoading] = useState(false)
 
   /* live mic test — real Web Audio analyser */
   const [micTest, setMicTest] = useState(false)
@@ -414,23 +491,35 @@ export default function SettingsPage({ onBack, onLogout }) {
     } catch { /* noop */ }
   }
 
-  /* history & storage */
-  const [logs, setLogs] = useState(LOGS_INIT)
-  const [recordings, setRecordings] = useState(RECORDINGS_INIT)
+  /* history & storage — real meetings + recordings (backend) */
+  const [logs, setLogs] = useState([])
+  const [recordings, setRecordings] = useState([])
+  const [storage, setStorage] = useState({ meetings: 0, recordings: 0, minutes: 0, size: '0 B' })
+  const [activityLoading, setActivityLoading] = useState(false)
   const [query, setQuery] = useState('')
   const [confirmWipe, setConfirmWipe] = useState('')
   const [delArmed, setDelArmed] = useState(false)
   const filteredLogs = logs.filter((l) => `${l.name} ${l.pair} ${l.date}`.toLowerCase().includes(query.toLowerCase()))
 
-  const wipe = (kind) => {
+  /* history delete — real DB se (meetings) */
+  const wipe = async (kind) => {
     if (confirmWipe !== kind) {
       setConfirmWipe(kind)
       setTimeout(() => setConfirmWipe(''), 3000)
       return
     }
     setConfirmWipe('')
-    if (kind === 'logs') setLogs([])
-    else setRecordings([])
+    if (!getToken()) { setSyncError('Log in to delete saved history'); return }
+    try {
+      await apiCall('/api/settings/activity', { method: 'DELETE', body: JSON.stringify({ confirm: 'DELETE' }) })
+      setLogs([])
+      setRecordings([])
+      setStorage({ meetings: 0, recordings: 0, minutes: 0, size: '0 B' })
+      flash(kind === 'logs' ? 'Saari call history delete ho gayi ✓' : 'Cloud recordings list clear ho gayi ✓')
+    } catch (err) {
+      setSyncError(err.message || 'Delete failed')
+      setTimeout(() => setSyncError(''), 4000)
+    }
   }
 
   const download = (content, filename, type) => {
@@ -478,8 +567,22 @@ export default function SettingsPage({ onBack, onLogout }) {
     set('minutesLeft', prefs.minutesLeft + 30)
   }
 
-  const exportData = () =>
-    download(JSON.stringify({ profile: { name, uname, email, phone }, prefs, logs, recordings }, null, 2), 'voice-converter-data.json', 'application/json')
+  const exportData = async () => {
+    /* logged in → backend se poora real data (profile + settings + billing + meetings) */
+    if (getToken()) {
+      try {
+        const data = await apiCall('/api/settings/export')
+        download(JSON.stringify(data, null, 2), 'voice-converter-data.json', 'application/json')
+        flash('Data export ho gaya ✓')
+        return
+      } catch (err) {
+        setSyncError(err.message || 'Export failed')
+        setTimeout(() => setSyncError(''), 4000)
+        return
+      }
+    }
+    download(JSON.stringify({ exportedAt: new Date().toISOString(), profile: { name, uname, email, phone }, prefs }, null, 2), 'voice-converter-data.json', 'application/json')
+  }
 
   return (
     <div className="st-root">
@@ -513,6 +616,7 @@ export default function SettingsPage({ onBack, onLogout }) {
               <p className="st-note warn"><Lock size={12} /> Guest mode — saves are stored in this browser only. Log in to sync them to the backend.</p>
             )}
             {syncError && <p className="st-note error"><AlertTriangle size={12} /> {syncError}</p>}
+            {toast && <p className="st-note"><Check size={12} /> {toast}</p>}
           </header>
 
           {/* ── 1. ACCOUNT & PROFILE ── */}
@@ -536,20 +640,38 @@ export default function SettingsPage({ onBack, onLogout }) {
                 </div>
               </div>
 
-              <Row title="Email address" desc="Registered email — used for verification and password reset">
+              <Row title="Email address" desc={emailVerified ? 'Verified — password reset isi email par aata hai' : 'Abhi verify nahi hua — 6-digit code se verify karo'}>
                 <div className="st-inline">
-                  <input className="st-input" value={email} onChange={(e) => setEmail(e.target.value)} />
-                  <button className={`st-btn small ${emailOk ? 'ok' : ''}`} onClick={() => setEmailOk(!emailOk)}>
-                    {emailOk ? <><Check size={12} /> Verified</> : 'Verify'}
-                  </button>
+                  <input className="st-input" value={email} readOnly title="Email badalne ke liye dobara verification lagegi" />
+                  {emailVerified
+                    ? <span className="st-ok-badge"><Check size={13} /> Verified</span>
+                    : (
+                      <button className="st-btn small" onClick={sendEmailCode} disabled={verifyStep === 'code'}>
+                        <Mail size={13} /> {verifyStep === 'code' ? 'Code bheja' : 'Verify email'}
+                      </button>
+                    )}
                 </div>
               </Row>
-              <Row title="Phone number" desc="Used for 2FA and call alerts">
-                <div className="st-inline">
-                  <input className="st-input" value={phone} onChange={(e) => setPhone(e.target.value)} />
-                  <button className={`st-btn small ${phoneOk ? 'ok' : ''}`} onClick={() => setPhoneOk(!phoneOk)}>
-                    {phoneOk ? <><Check size={12} /> Verified</> : 'Verify'}
+              {!emailVerified && verifyStep === 'code' && (
+                <div className="st-inline" style={{ justifyContent: 'flex-end' }}>
+                  <input
+                    className="st-input"
+                    value={verifyCode}
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="6-digit code"
+                    onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  />
+                  <button className="st-btn small ok" onClick={confirmEmailCode} disabled={verifyCode.length !== 6}>
+                    <Check size={13} /> Confirm
                   </button>
+                </div>
+              )}
+              {verifyMsg && <p className="st-note"><Mail size={12} /> {verifyMsg}</p>}
+              <Row title="Phone number" desc="Profile ke saath save hota hai — SMS verification abhi available nahi">
+                <div className="st-inline">
+                  <input className="st-input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+92 300 1234567" />
+                  <span className="st-hint">Save with this section</span>
                 </div>
               </Row>
               <Row title="Password" desc="Change your password here — saved separately">
@@ -567,31 +689,47 @@ export default function SettingsPage({ onBack, onLogout }) {
               <Row title="Bio" desc="A short introduction shown on your profile">
                 <textarea className="st-input st-textarea" rows={2} maxLength={300} value={bio} onChange={(e) => setBio(e.target.value)} placeholder="Voice translator, podcast lover…" />
               </Row>
-              <Row title="Google account" desc="Sign in with a social account">
-                <button className="st-btn small" onClick={() => setAccounts((a) => ({ ...a, Google: !a.Google }))}>
-                  <Link2 size={13} /> {accounts.Google ? 'Unlink' : 'Link'}
+              <Row title="Google account" desc="OAuth login abhi configure nahi hua">
+                <button className="st-btn small" disabled title="Google OAuth not configured">
+                  <Link2 size={13} /> Not connected
                 </button>
               </Row>
-              <Row title="GitHub account" desc="For developer login">
-                <button className="st-btn small" onClick={() => setAccounts((a) => ({ ...a, GitHub: !a.GitHub }))}>
-                  <Link2 size={13} /> {accounts.GitHub ? 'Unlink' : 'Link'}
+              <Row title="GitHub account" desc="OAuth login abhi configure nahi hua">
+                <button className="st-btn small" disabled title="GitHub OAuth not configured">
+                  <Link2 size={13} /> Not connected
                 </button>
               </Row>
-              <Row title="Active devices & sessions" desc={`${devices.length} devices logged in`}>
-                <button className="st-btn danger small" onClick={() => setDevices(devices.filter((d) => d.now))} disabled={devices.length <= 1}>
-                  <LogOut size={13} /> Logout from all devices
+              <Row title="Active devices & sessions" desc={devicesLoading ? 'Loading…' : `${devices.length} device${devices.length === 1 ? '' : 's'} logged in`}>
+                <button className="st-btn danger small" onClick={logoutOtherDevices} disabled={devices.length <= 1}>
+                  <LogOut size={13} /> Logout other devices
                 </button>
               </Row>
               {devices.map((d) => (
                 <div key={d.id} className="st-devrow">
                   <Monitor size={16} className="st-devicon" />
                   <div className="st-devinfo">
-                    <span className="st-devname">{d.name}</span>
-                    <span className="st-devmeta">{d.place}</span>
+                    <span className="st-devname">
+                      {d.browser || 'Browser'} — {d.os || 'Unknown OS'}{d.device === 'Mobile' ? ' (Mobile)' : ''}
+                    </span>
+                    <span className="st-devmeta">
+                      {d.current ? 'Is device par active' : `Last active ${d.lastSeen ? new Date(d.lastSeen).toLocaleString() : '—'}`}
+                      {d.ip ? ` · ${d.ip}` : ''}
+                    </span>
                   </div>
-                  {d.now && <span className="st-now-tag">THIS DEVICE</span>}
+                  {d.current
+                    ? <span className="st-now-tag">THIS DEVICE</span>
+                    : (
+                      <button className="st-btn danger small" onClick={() => logoutDevice(d.id)} title="Is device ko logout karo">
+                        <LogOut size={12} />
+                      </button>
+                    )}
                 </div>
               ))}
+              {!devicesLoading && devices.length === 0 && (
+                <p className="st-hint" style={{ textAlign: 'center' }}>
+                  {authed ? 'Koi active session nahi mila' : 'Log in to see your devices'}
+                </p>
+              )}
             </div>
           </section>
 
@@ -686,6 +824,19 @@ export default function SettingsPage({ onBack, onLogout }) {
             <SectionHead icon={FileText} title="Call Logs, Transcripts & Storage" desc="History, export aur auto-cleanup — apna alag save."
               status={sectionStatus.history} onSave={() => saveSection('history', buildPayload.history())} />
             <div className="st-card">
+              <h3 className="st-card-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--accent)', margin: 0, fontSize: '0.95rem' }}>
+                <HardDrive size={15} /> Storage & usage (real)
+              </h3>
+              <div className="st-inline" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                <span className="st-recmeta">Meetings: <b>{storage.meetings}</b></span>
+                <span className="st-recmeta">Recordings: <b>{storage.recordings}</b></span>
+                <span className="st-recmeta">Total minutes: <b>{storage.minutes}</b></span>
+                <span className="st-recmeta">Cloud size: <b>{storage.size}</b></span>
+              </div>
+              {activityLoading && <p className="st-hint" style={{ margin: 0 }}>Loading real history…</p>}
+            </div>
+
+            <div className="st-card">
               <Row title="Auto-cleanup old history" desc="Old logs and recordings are deleted automatically by the retention window">
                 <Toggle on={prefs.autoCleanup !== false} onChange={(v) => set('autoCleanup', v)} />
               </Row>
@@ -702,11 +853,19 @@ export default function SettingsPage({ onBack, onLogout }) {
                   <FileText size={16} className="st-devicon" />
                   <div className="st-devinfo">
                     <span className="st-devname">{l.name} — {l.pair}</span>
-                    <span className="st-devmeta">{l.date} · {l.time} · duration {l.duration}</span>
+                    <span className="st-devmeta">
+                      {l.date} · {l.time} · duration {l.duration} · {l.participants} participant{l.participants === 1 ? '' : 's'}
+                      {l.transcriptLines ? ` · ${l.transcriptLines} transcript lines` : ''}
+                      {l.recordings ? ` · ${l.recordings} recording${l.recordings === 1 ? '' : 's'}` : ''}
+                    </span>
                   </div>
                 </div>
               ))}
-              {filteredLogs.length === 0 && <p className="st-hint" style={{ textAlign: 'center' }}>No transcripts found</p>}
+              {!activityLoading && filteredLogs.length === 0 && (
+                <p className="st-hint" style={{ textAlign: 'center' }}>
+                  {authed ? 'Abhi koi call/meeting history nahi hai' : 'Log in to see your real history'}
+                </p>
+              )}
 
               <div className="st-inline" style={{ justifyContent: 'flex-end' }}>
                 <button className="st-btn small" onClick={() => exportTranscripts('pdf')}><Download size={13} /> Export PDF</button>
@@ -723,9 +882,8 @@ export default function SettingsPage({ onBack, onLogout }) {
                     <span className="st-recname">{r.name}</span>
                     <span className="st-recmeta">{r.date} · {r.size}</span>
                   </div>
-                  <button className="st-btn small" title="Play"><Volume2 size={13} /> Play</button>
-                  <button className="st-btn small" title="Download"><Download size={13} /></button>
-                  <button className="st-btn danger small" onClick={() => setRecordings((rs) => rs.filter((x) => x.id !== r.id))} title="Delete"><Trash2 size={13} /></button>
+                  <a className="st-btn small" href={`${API_BASE}/api/meetings/${r.meetingId}/recording/${r.recId}`} target="_blank" rel="noreferrer" title="Play recording"><Volume2 size={13} /> Play</a>
+                  <a className="st-btn small" href={`${API_BASE}/api/meetings/${r.meetingId}/recording/${r.recId}`} download title="Download recording"><Download size={13} /></a>
                 </div>
               ))}
               {recordings.length === 0 && <p className="st-hint" style={{ textAlign: 'center' }}>No cloud recordings</p>}
@@ -746,8 +904,8 @@ export default function SettingsPage({ onBack, onLogout }) {
             <SectionHead icon={CreditCard} title="Billing, Subscription & Credits" desc="Plan, credits aur invoice email — alag save."
               status={sectionStatus.billing} onSave={() => saveSection('billing', buildPayload.billing())} />
             <div className="st-card">
-              <Row title="Current plan" desc="Membership tier">
-                <span className="st-plan-badge"><Crown size={14} /> Pro Tier</span>
+              <Row title="Current plan" desc="Aapka membership tier (backend se)">
+                <span className="st-plan-badge"><Crown size={14} /> {String(prefs.plan || 'free').toUpperCase()}</span>
               </Row>
               <div className="st-slider-row">
                 <div className="st-slider-top"><span>Translation calling minutes</span><strong>{prefs.minutesLeft} / {prefs.minutesTotal} mins left</strong></div>
@@ -762,22 +920,13 @@ export default function SettingsPage({ onBack, onLogout }) {
               <Row title="Invoice email" desc="Monthly invoices yahan ayengi">
                 <input className="st-input" value={invoiceEmail} onChange={(e) => setInvoiceEmail(e.target.value)} placeholder="billing@example.com" />
               </Row>
-              <Row title="Billing invoices" desc="Payment history">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', width: '100%' }}>
-                  <div className="st-invoice-row">
-                    <span className="st-recname" style={{ flex: 1 }}>Oct 2026 — Pro Monthly</span>
-                    <span className="st-recmeta">$12.00 · Paid</span>
-                    <button className="st-btn small" onClick={() => download('Invoice Oct 2026 — Pro Monthly — $12.00 — PAID', 'invoice-oct-2026.txt', 'text/plain')}><Download size={13} /></button>
-                  </div>
-                  <div className="st-invoice-row">
-                    <span className="st-recname" style={{ flex: 1 }}>Sep 2026 — Pro Monthly</span>
-                    <span className="st-recmeta">$12.00 · Paid</span>
-                    <button className="st-btn small" onClick={() => download('Invoice Sep 2026 — Pro Monthly — $12.00 — PAID', 'invoice-sep-2026.txt', 'text/plain')}><Download size={13} /></button>
-                  </div>
-                </div>
+              <Row title="Billing invoices" desc="Payment gateway connect hone par invoices yahan aayengi">
+                <p className="st-hint" style={{ margin: 0 }}>
+                  Abhi koi invoice nahi hai — koi payment gateway configured nahi hai.
+                </p>
               </Row>
-              <Row title="Upgrade plan" desc="Unlimited minutes + premium voices">
-                <button className="st-btn primary">Upgrade to Unlimited</button>
+              <Row title="Upgrade plan" desc="Plans page par saare tiers, prices aur limits">
+                <button className="st-btn primary" onClick={() => onOpenPricing?.()}>View plans &amp; upgrade</button>
               </Row>
             </div>
           </section>
@@ -815,7 +964,26 @@ export default function SettingsPage({ onBack, onLogout }) {
           <section id="st-danger" className="st-sec">
             <h2 className="st-sec-title"><AlertTriangle size={16} /> Danger Zone</h2>
             <div className="st-card st-danger-card">
-              <Row title="Export personal data" desc="Profile, preferences, logs aur transcripts ek file mein">
+              <Row title="Reset all settings" desc="Saari preference sections (audio, voice, privacy, appearance, history, billing) default par wapas">
+                <button className="st-btn small" onClick={resetAllSettings} disabled={!authed}>Reset settings</button>
+              </Row>
+              <Row title="Logout from every device" desc="Har jagah se logout — is device samet (dobara login karna hoga)">
+                <button
+                  className="st-btn danger small"
+                  onClick={async () => {
+                    if (!getToken()) { setDangerMsg('Log in first'); return }
+                    try {
+                      await apiCall('/api/settings/sessions/all', { method: 'DELETE' })
+                      localStorage.removeItem('vc_token')
+                      localStorage.removeItem('vc_user')
+                      if (onLogout) onLogout(); else onBack()
+                    } catch (err) { setDangerMsg(err.message || 'Logout failed') }
+                  }}
+                >
+                  <LogOut size={13} /> Logout everywhere
+                </button>
+              </Row>
+              <Row title="Export personal data" desc="Profile, settings, billing (points/minutes) aur meetings ek JSON file mein">
                 <button className="st-btn small" onClick={exportData}><Download size={13} /> Export My Data</button>
               </Row>
               <Row title="Delete account permanently" desc="The account, recordings and all data will be wiped completely — this cannot be undone!">

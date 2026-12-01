@@ -167,7 +167,7 @@ export default function LogoApp() {
           {page === 'studio' && <StudioPage onBack={goHome} onOpenPricing={() => setPage('pricing')} />}
           {page === 'live' && <LiveTranslatePage onBack={goHome} />}
           {page === 'pricing' && <PricingPage onBack={goHome} onOpenSettings={() => setPage('settings')} />}
-          {page === 'settings' && <SettingsPage onBack={goHome} onLogout={logout} />}
+          {page === 'settings' && <SettingsPage onBack={goHome} onLogout={logout} onOpenPricing={() => setPage('pricing')} />}
         </div>
       </div>
     )

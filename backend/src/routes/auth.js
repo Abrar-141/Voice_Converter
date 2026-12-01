@@ -4,10 +4,65 @@ const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 const User = require('../models/User')
 
-const signToken = (id) =>
-  jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '7d' })
+const crypto = require('crypto')
 
-const publicUser = (u) => ({ id: u._id, name: u.name, email: u.email, phone: u.phone })
+/* token mein session-id + tokenVersion — "logout everywhere" se purane tokens invalid */
+const signToken = (user, sid) => jwt.sign(
+  { id: String(user._id), ver: Number(user.tokenVersion || 0), sid },
+  process.env.JWT_SECRET,
+  { expiresIn: '7d' },
+)
+
+/* user-agent se device info (real sessions — demo data nahi) */
+const parseAgent = (agent = '') => {
+  const ua = String(agent)
+  const browser = /Edg\//i.test(ua) ? 'Edge'
+    : /OPR\//i.test(ua) ? 'Opera'
+      : /Chrome\//i.test(ua) ? 'Chrome'
+        : /Firefox\//i.test(ua) ? 'Firefox'
+          : /Safari\//i.test(ua) ? 'Safari'
+            : 'Browser'
+  const os = /Windows NT/i.test(ua) ? 'Windows'
+    : /Android/i.test(ua) ? 'Android'
+      : /iPhone|iPad|iPod/i.test(ua) ? 'iOS'
+        : /Mac OS X/i.test(ua) ? 'macOS'
+          : /Linux/i.test(ua) ? 'Linux'
+            : 'Unknown OS'
+  const device = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ? 'Mobile' : 'Desktop'
+  return { browser, os, device }
+}
+
+/* login/signup par session DB mein save karo */
+const recordSession = async (user, req) => {
+  const agent = String(req.headers['user-agent'] || '')
+  const meta = parseAgent(agent)
+  const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim()
+  const sid = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+  const session = {
+    id: sid, ...meta, ip,
+    userAgent: agent.slice(0, 400),
+    createdAt: new Date(),
+    lastSeen: new Date(),
+  }
+  user.sessions = Array.isArray(user.sessions) ? user.sessions : []
+  user.sessions.push(session)
+  if (user.sessions.length > 8) user.sessions = user.sessions.slice(-8)   // max 8 devices
+  user.markModified('sessions')
+  await user.save()
+  return sid
+}
+
+const publicUser = (u) => ({
+  id: u._id,
+  name: u.name,
+  email: u.email,
+  phone: u.phone,
+  username: u.username || '',
+  bio: u.bio || '',
+  avatar: u.avatar || '',
+  emailVerified: Boolean(u.emailVerified),
+  plan: u.plan || 'free',
+})
 
 const normalizeEmail = (value) => {
   const raw = String(value || '').toLowerCase().trim()
@@ -29,7 +84,8 @@ router.post('/signup', async (req, res) => {
     }
     const hashed = await bcrypt.hash(password, 10)
     const user = await User.create({ name, email: cleanEmail, phone: phone || '', password: hashed })
-    res.status(201).json({ token: signToken(user._id), user: publicUser(user) })
+    const sid = await recordSession(user, req)
+    res.status(201).json({ token: signToken(user, sid), user: publicUser(user) })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -66,7 +122,8 @@ router.post('/login', async (req, res) => {
     for (const user of users) {
       const ok = await bcrypt.compare(password, user.password)
       if (ok) {
-        return res.json({ token: signToken(user._id), user: publicUser(user) })
+        const sid = await recordSession(user, req)
+        return res.json({ token: signToken(user, sid), user: publicUser(user) })
       }
     }
 
@@ -115,12 +172,20 @@ router.post('/request-code', async (req, res) => {
 })
 
 // POST /api/auth/verify-code — { email, purpose, code }
-router.post('/verify-code', (req, res) => {
-  const email = normalizeEmail(req.body?.email)
-  const purpose = req.body?.purpose === 'reset' ? 'reset' : 'signup'
-  const result = checkCode(email, purpose, req.body?.code)
-  if (result.error) return res.status(400).json({ error: result.error })
-  res.json({ verified: true, email, purpose })
+router.post('/verify-code', async (req, res) => {
+  try {
+    const email = normalizeEmail(req.body?.email)
+    const purpose = req.body?.purpose === 'reset' ? 'reset' : 'signup'
+    const result = checkCode(email, purpose, req.body?.code)
+    if (result.error) return res.status(400).json({ error: result.error })
+    /* signup code verify hua → email DB mein verified mark karo */
+    if (purpose === 'signup') {
+      await User.updateOne({ email }, { $set: { emailVerified: true } })
+    }
+    res.json({ verified: true, email, purpose })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
 })
 
 // POST /api/auth/reset-password — { email, code, password }

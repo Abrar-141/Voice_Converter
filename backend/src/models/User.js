@@ -14,6 +14,20 @@ const userSchema = new mongoose.Schema({
   /* per-section preferences: { audio, voice, privacy, appearance, history, billing } */
   settings: { type: Object, default: {} },
 
+  /* ── account security ── */
+  emailVerified: { type: Boolean, default: false },
+  tokenVersion:  { type: Number, default: 0 },   // logout-everywhere isse tokens invalid karta hai
+  sessions: [{
+    id:        { type: String, required: true },
+    device:    { type: String, default: 'Unknown device' },
+    browser:   { type: String, default: '' },
+    os:        { type: String, default: '' },
+    ip:        { type: String, default: '' },
+    userAgent: { type: String, default: '' },
+    createdAt: { type: Date, default: Date.now },
+    lastSeen:  { type: Date, default: Date.now },
+  }],
+
   /* plans / usage / credits */
   plan:  { type: String, default: 'free' },   // free | pro | team
   usage: {
