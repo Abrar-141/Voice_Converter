@@ -51,14 +51,20 @@ export default function AppNav({ current, user, onNavigate, onLogout }) {
     }
     const token = (() => { try { return localStorage.getItem('vc_token') || '' } catch { return '' } })()
     const base = import.meta.env.VITE_API_BASE_URL || ''
-    fetch(`${base}/api/billing`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (cancelled) return
-        if (data) apply(data.points ?? 0)
-        else if (!token) apply(0)
-      })
-      .catch(() => { if (!token) apply(0) })
+    const load = () => {
+      fetch(`${base}/api/billing`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (cancelled) return
+          if (data) apply(data.points ?? 0)
+          else if (!token) apply(0)
+        })
+        .catch(() => { if (!token) apply(0) })
+    }
+    load()
+    /* din badalne par server points roll/decay karta hai — isliye refresh zaroori */
+    const timer = setInterval(load, 60000)
+    const onVisible = () => { if (document.visibilityState === 'visible') load() }
     const onPoints = (event) => {
       const detail = event?.detail
       apply(detail && typeof detail === 'object' ? detail.points : detail)
@@ -66,10 +72,15 @@ export default function AppNav({ current, user, onNavigate, onLogout }) {
     const onStorage = (event) => { if (event.key === 'vc_points') apply(event.newValue) }
     window.addEventListener('vc:points', onPoints)
     window.addEventListener('storage', onStorage)
+    window.addEventListener('focus', load)
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       cancelled = true
+      clearInterval(timer)
       window.removeEventListener('vc:points', onPoints)
       window.removeEventListener('storage', onStorage)
+      window.removeEventListener('focus', load)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [])
 

@@ -104,6 +104,102 @@ const PLAN_LIMITS = {
 const PLAN_BONUS = { monthly: 100, 'half-year': 300, yearly: 600 }
 const PLAN_DAYS = { monthly: 30, 'half-year': 180, yearly: 365 }
 
+/* ══════════════════ POINTS ENGINE ══════════════════
+   Har plan ka daily points (free 0, yearly 600).
+   Points usage par kam hote hain aur jo din app band raha (koi activity nahi)
+   uske liye IDLE_DECAY points expire ho jate hain — is tarah balance roz
+   kam hota rehta hai aur app band hone par bhi hisaab sahi rehta hai.          */
+const POINTS_PER_DAY = { free: 0, monthly: 100, 'half-year': 300, yearly: 600 }
+const POINT_COST = { minute: 1, translation: 1, dub: 5, file: 2 }
+const IDLE_DECAY = Math.max(0, Number(process.env.POINTS_IDLE_DECAY || 10)) // per missed day
+const HISTORY_MAX = 30
+
+const dayKey = (date = new Date()) => date.toISOString().slice(0, 10)
+const dayDiff = (fromKey, toKey) => {
+  const a = Date.parse(`${fromKey}T00:00:00Z`)
+  const b = Date.parse(`${toKey}T00:00:00Z`)
+  if (!a || !b) return 0
+  return Math.max(0, Math.round((b - a) / DAY))
+}
+const pointsOf = (user) => Math.max(0, Number(user?.points ?? 0))
+
+const pushHistory = (user, entry) => {
+  const list = Array.isArray(user.pointsHistory) ? user.pointsHistory.slice() : []
+  const next = list.filter((row) => row && row.date !== entry.date)
+  next.push(entry)
+  next.sort((a, b) => String(a.date).localeCompare(String(b.date)))
+  user.pointsHistory = next.slice(-HISTORY_MAX)
+  user.markModified('pointsHistory')
+}
+
+/* ledger ko aaj tak le aao — beech ke din = app off → decay */
+const rollPoints = (user) => {
+  const today = dayKey()
+  const plan = String(user.plan || 'free')
+  const allowance = POINTS_PER_DAY[plan] || 0
+  const daily = (user.pointsDaily && typeof user.pointsDaily === 'object') ? user.pointsDaily : {}
+
+  if (!daily.date) {
+    user.pointsDaily = { date: today, spent: 0, expired: 0, allowance }
+    user.markModified('pointsDaily')
+    return true
+  }
+  if (String(daily.date) === today) {
+    if (Number(daily.allowance || 0) !== allowance) {
+      user.pointsDaily.allowance = allowance
+      user.markModified('pointsDaily')
+      return true
+    }
+    return false
+  }
+
+  /* pichle din ka snapshot history mein */
+  pushHistory(user, {
+    date: String(daily.date),
+    spent: Number(daily.spent || 0),
+    expired: Number(daily.expired || 0),
+    balance: pointsOf(user),
+  })
+
+  /* kitne din app band raha (aaj ko chhod kar) */
+  const missed = Math.max(0, dayDiff(String(daily.date), today) - 1)
+  let balance = pointsOf(user)
+  for (let i = missed; i >= 1; i--) {
+    const key = dayKey(new Date(Date.now() - i * DAY))
+    const cut = Math.min(balance, IDLE_DECAY)
+    balance -= cut
+    if (cut > 0) pushHistory(user, { date: key, spent: 0, expired: cut, balance })
+  }
+  user.points = balance
+  user.pointsDaily = { date: today, spent: 0, expired: 0, allowance }
+  user.markModified('pointsDaily')
+  return true
+}
+
+/* usage ka cost nikaal kar points minus karo */
+const spendPoints = (user, usage = {}) => {
+  const minutes = Math.max(0, Number(usage.minutes || 0))
+  const translations = Math.max(0, Number(usage.translations || 0))
+  const dubs = Math.max(0, Number(usage.dubs || 0))
+  const files = Math.max(0, Number(usage.files || 0))
+
+  const cost = Math.ceil(minutes) * POINT_COST.minute
+    + translations * POINT_COST.translation
+    + dubs * POINT_COST.dub
+    + files * POINT_COST.file
+
+  const before = pointsOf(user)
+  const spent = Math.min(before, cost)
+  user.points = before - spent
+  if (!user.pointsDaily || typeof user.pointsDaily !== 'object') {
+    user.pointsDaily = { date: dayKey(), spent: 0, expired: 0, allowance: POINTS_PER_DAY[String(user.plan || 'free')] || 0 }
+  }
+  user.pointsDaily.spent = Number(user.pointsDaily.spent || 0) + spent
+  user.markModified('pointsDaily')
+  return { cost, spent, shortfall: cost - spent, balance: user.points }
+}
+
+
 /* har user ko trial defaults mil jayein (purane users bhi) */
 const ensureBilling = async (user) => {
   let dirty = false
@@ -131,6 +227,8 @@ const ensureBilling = async (user) => {
     user.billing = { autoTopUp: false, sponsoredMode: 'host', trialStartedAt: new Date(), invoiceEmail: '' }
     dirty = true
   }
+  /* points ledger ko aaj tak roll karo (din badalne par history + idle decay) */
+  if (rollPoints(user)) dirty = true
   if (dirty) {
     user.markModified('usage')
     user.markModified('credits')
@@ -157,6 +255,25 @@ const snapshot = (user) => {
     },
     credits: { minutes: credits },
     points: Math.max(0, Number(user.points ?? 0)),
+    pointsInfo: {
+      balance: pointsOf(user),
+      today: {
+        date: user.pointsDaily?.date || '',
+        spent: Math.max(0, Number(user.pointsDaily?.spent || 0)),
+        expired: Math.max(0, Number(user.pointsDaily?.expired || 0)),
+        allowance: Math.max(0, Number(user.pointsDaily?.allowance || 0)),
+      },
+      history: (Array.isArray(user.pointsHistory) ? user.pointsHistory : []).slice(-14),
+      rules: {
+        perMinute: POINT_COST.minute,
+        perTranslation: POINT_COST.translation,
+        perDub: POINT_COST.dub,
+        perFile: POINT_COST.file,
+        idleDecayPerDay: IDLE_DECAY,
+        dailyByPlan: POINTS_PER_DAY,
+        redeem: { points: 100, minutes: 30 },
+      },
+    },
     limits: PLAN_LIMITS[user.plan] || PLAN_LIMITS.free,
     billing: {
       autoTopUp: Boolean(user.billing?.autoTopUp),
@@ -190,6 +307,8 @@ router.post('/plan', requireUser, async (req, res) => {
     user.plan = tier.id
     /* welcome points: monthly 100 · 6 months 300 · 1 year 600 · free 0 */
     user.points = PLAN_BONUS[tier.id] || 0
+    user.pointsDaily = { date: dayKey(), spent: 0, expired: 0, allowance: POINTS_PER_DAY[tier.id] || 0 }
+    user.markModified('pointsDaily')
     const days = PLAN_DAYS[tier.id] || 30
     user.usage = {
       minutesUsed: 0,
@@ -248,6 +367,10 @@ router.post('/redeem', requireUser, async (req, res) => {
     if (points < 100) return res.status(400).json({ error: 'Need at least 100 points to redeem' })
     user.points = points - 100
     user.credits = { minutes: Number(user.credits?.minutes || 0) + 30 }
+    /* redeem bhi aaj ke points kharch mein count hota hai */
+    if (!user.pointsDaily || typeof user.pointsDaily !== 'object') user.pointsDaily = { date: dayKey(), spent: 0, expired: 0, allowance: 0 }
+    user.pointsDaily.spent = Number(user.pointsDaily.spent || 0) + 100
+    user.markModified('pointsDaily')
     user.markModified('credits')
     await user.save()
     res.json({ ...snapshot(user), redeemed: 100, addedMinutes: 30 })
@@ -256,12 +379,20 @@ router.post('/redeem', requireUser, async (req, res) => {
   }
 })
 
-/* POST /api/billing/consume — call/session minutes minus karo */
+/* POST /api/billing/consume — usage ke points + minutes minus karo
+   body: { minutes, translations, dubs, files }                                */
 router.post('/consume', requireUser, async (req, res) => {
   try {
     const minutes = Math.max(0, Number(req.body?.minutes || 0))
-    if (!minutes) return res.status(400).json({ error: 'minutes is required' })
+    const translations = Math.max(0, Number(req.body?.translations || 0))
+    const dubs = Math.max(0, Number(req.body?.dubs || 0))
+    const files = Math.max(0, Number(req.body?.files || 0))
+    if (!minutes && !translations && !dubs && !files) {
+      return res.status(400).json({ error: 'minutes / translations / dubs / files mein se kuch bhejo' })
+    }
     const user = await ensureBilling(req.user)
+
+    /* 1) plan minutes → phir credit minutes */
     let left = minutes
     const planLeft = Math.max(0, Number(user.usage.minutesLimit || 0) - Number(user.usage.minutesUsed || 0))
     const fromPlan = Math.min(planLeft, left)
@@ -273,10 +404,37 @@ router.post('/consume', requireUser, async (req, res) => {
       user.credits.minutes = credits - fromCredits
       left -= fromCredits
     }
+
+    /* 2) points wallet minus (1 pt/min · 1 pt/translation · 5 pt/dub · 2 pt/file) */
+    const spent = spendPoints(user, { minutes, translations, dubs, files })
+
     user.markModified('usage')
     user.markModified('credits')
     await user.save()
-    res.json({ ...snapshot(user), shortfall: left })
+    res.json({
+      ...snapshot(user),
+      cost: spent.cost,
+      spentPoints: spent.spent,
+      pointsShortfall: spent.shortfall,
+      shortfall: left,
+    })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+/* GET /api/billing/points — balance + aaj ka hisaab + history + rules */
+router.get('/points', requireUser, async (req, res) => {
+  try {
+    const user = await ensureBilling(req.user)
+    const snap = snapshot(user)
+    res.json({
+      plan: snap.plan,
+      points: snap.points,
+      today: snap.pointsInfo.today,
+      history: snap.pointsInfo.history,
+      rules: snap.pointsInfo.rules,
+    })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }

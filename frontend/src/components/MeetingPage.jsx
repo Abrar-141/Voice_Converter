@@ -16,7 +16,7 @@ import {
   triggerDownload, printTranscript,
 } from '../services/meetingNotes'
 import apiClient from '../api/client'
-
+import { consumePoints } from '../api/points'
 const API_BASE = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:5000' : '')
 
 const LANGS = [
@@ -2213,6 +2213,8 @@ export default function MeetingPage({ onBack, initialRoomId = '', onOpenPricing 
     setActiveRecording(null)
     lastEntryRef.current = ''
     lastRemoteIdRef.current = ''
+    /* points: meeting minutes minus (1 point = 1 minute) */
+    if (seconds > 0) consumePoints({ minutes: seconds / 60 })
     if (seconds > 0 || finalTranscript.length > 0 || finalRecordings.length > 0) {
       const role = joinMode === 'start' ? 'host' : 'attendee'
       const endedAt = new Date().toISOString()

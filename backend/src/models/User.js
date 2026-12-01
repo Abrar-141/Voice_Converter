@@ -24,6 +24,16 @@ const userSchema = new mongoose.Schema({
   },
   credits: { type: Object, default: { minutes: 0 } },
   points:  { type: Number, default: 0 },
+
+  /* ── points ledger (roz ka hisaab; app band ho to bhi points kam hote hain) ── */
+  pointsDaily: {
+    date:      { type: String, default: '' },   // 'YYYY-MM-DD' (UTC)
+    spent:     { type: Number, default: 0 },    // aaj usage se kitne points gaye
+    expired:   { type: Number, default: 0 },    // aaj idle/expiry se kitne gaye
+    allowance: { type: Number, default: 0 },    // plan ka daily points
+  },
+  pointsHistory: { type: [Object], default: [] }, // [{ date, spent, expired, balance }] — last 30
+
   billing: {
     autoTopUp:        { type: Boolean, default: false },
     sponsoredMode:    { type: String, default: 'host' },  // host | self

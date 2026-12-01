@@ -10,6 +10,7 @@ import {
 import '../css/CallPage.css'
 import apiClient from '../api/client'
 import { translateMeetingText } from '../services/meetingNotes'
+import { consumePoints } from '../api/points'
 
 const LANGS = [
   'English', 'Hindi', 'Urdu', 'Spanish', 'French', 'Arabic', 'Japanese',
@@ -922,6 +923,8 @@ export default function CallPage({ onOpenPricing }) {
         : c)))
     }
     stopCamera()
+    /* points: 1 point = 1 minute — server par persist hota hai */
+    if (seconds > 0) consumePoints({ minutes: seconds / 60 })
     setStage('chat')
     showToast(`Call ended · ${duration}`)
   }
