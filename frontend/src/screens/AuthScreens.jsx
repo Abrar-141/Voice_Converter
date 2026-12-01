@@ -296,6 +296,7 @@ export function ForgotPage({ onBack, onLogin }) {
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
   const [devCode, setDevCode] = useState('')
+  const [mailSent, setMailSent] = useState(false)
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [show, setShow] = useState(false)
@@ -312,6 +313,7 @@ export function ForgotPage({ onBack, onLogin }) {
     try {
       const { data } = await apiClient.post('/api/auth/request-code', { email: email.trim(), purpose: 'reset' })
       setDevCode(data?.devCode || '')
+      setMailSent(Boolean(data?.delivered))
       setStep('code')
       setBusy(false)
     } catch (err) {
@@ -365,6 +367,7 @@ export function ForgotPage({ onBack, onLogin }) {
       {step === 'code' && (
         <form className="au-form" onSubmit={reset} noValidate autoComplete="off" onPointerDownCapture={unlockFields}>
           <AutofillGuard />
+          {mailSent && <p className="au-hint"><Mail size={12} /> Code aapke email par bhej diya — inbox / spam folder check karo</p>}
           {devCode && <p className="au-devcode">Demo code: <strong>{devCode}</strong></p>}
           <AuField icon={KeyRound} type="text" inputMode="numeric" maxLength={6} placeholder="6-digit code"
             autoComplete="one-time-code"
@@ -515,7 +518,11 @@ export function VerifyCodePage({ email, devCode = '', pending, onVerified, onBac
         </div>
       </form>
 
-      <p className="au-switch au-tip"><PartyPopper size={13} /> Demo mode: the code is shown above (no mail service connected).</p>
+      <p className="au-switch au-tip">
+        {code
+          ? <><PartyPopper size={13} /> Demo mode: code upar dikh raha hai (mail service configured nahi)</>
+          : <><Mail size={13} /> Code aapke email par bheja gaya hai — inbox / spam check karo</>}
+      </p>
     </AuthShell>
   )
 }

@@ -3,6 +3,7 @@ const router = express.Router()
 const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 const User = require('../models/User')
+const { sendCodeEmail, sendWelcomeEmail, mailConfig } = require('../services/mailer')
 
 const crypto = require('crypto')
 
@@ -85,6 +86,8 @@ router.post('/signup', async (req, res) => {
     const hashed = await bcrypt.hash(password, 10)
     const user = await User.create({ name, email: cleanEmail, phone: phone || '', password: hashed })
     const sid = await recordSession(user, req)
+    /* welcome email (SMTP configured ho to) — fail ho jaye to signup rukna nahi chahiye */
+    sendWelcomeEmail({ to: user.email, name: user.name }).catch(() => {})
     res.status(201).json({ token: signToken(user, sid), user: publicUser(user) })
   } catch (err) {
     res.status(500).json({ error: err.message })
@@ -141,6 +144,19 @@ const CODE_TTL = 10 * 60 * 1000
 const MAX_TRIES = 5
 const newCode = () => String(Math.floor(100000 + Math.random() * 900000))
 
+/* code-send rate limit (spam rok) */
+const SENT_LOG = new Map()
+const RATE_WINDOW = 10 * 60 * 1000
+const RATE_MAX = 5
+const tooManySends = (key) => {
+  const now = Date.now()
+  const list = (SENT_LOG.get(key) || []).filter((t) => now - t < RATE_WINDOW)
+  SENT_LOG.set(key, list)
+  if (list.length >= RATE_MAX) return Math.ceil((RATE_WINDOW - (now - list[0])) / 1000)
+  list.push(now)
+  return 0
+}
+
 const checkCode = (email, purpose, code) => {
   const key = `${purpose}:${email}`
   const entry = CODES.get(key)
@@ -158,17 +174,46 @@ router.post('/request-code', async (req, res) => {
     const email = normalizeEmail(req.body?.email)
     const purpose = req.body?.purpose === 'reset' ? 'reset' : 'signup'
     if (!email) return res.status(400).json({ error: 'Email is required' })
-    if (purpose === 'reset') {
-      const exists = await User.findOne({ email })
-      if (!exists) return res.status(404).json({ error: 'No account found for this email' })
-    }
+
+    const account = await User.findOne({ email }).select('name')
+    if (purpose === 'reset' && !account) return res.status(404).json({ error: 'No account found for this email' })
+
+    /* spam protection: 10 min mein max 5 codes per email */
+    const wait = tooManySends(`${purpose}:${email}`)
+    if (wait) return res.status(429).json({ error: `Bohat zyada attempts — ${wait} second baad try karo` })
+
     /* signup code: /signup hi duplicate account block karta hai — yahan resend allowed */
     const code = newCode()
     CODES.set(`${purpose}:${email}`, { code, expires: Date.now() + CODE_TTL, tries: 0 })
-    res.json({ sent: true, email, purpose, devCode: code, expiresIn: 600 })
+
+    /* asli email bhejo (SMTP configured ho to) */
+    const mail = await sendCodeEmail({ to: email, code, purpose, name: account?.name || '' })
+
+    const allowDevCode = String(process.env.ALLOW_DEV_CODE ?? 'true') !== 'false'
+    res.json({
+      sent: true,
+      email,
+      purpose,
+      delivered: Boolean(mail.ok),
+      expiresIn: 600,
+      ...(mail.ok
+        ? {}
+        : {
+          deliveryError: mail.reason || 'send-failed',
+          hint: mail.reason === 'not-configured'
+            ? 'MAIL_USER / MAIL_PASS backend/.env mein set karo (Gmail App Password)'
+            : 'Email send nahi hui — backend logs dekho',
+          ...(allowDevCode ? { devCode: code } : {}),
+        }),
+    })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
+})
+
+// GET /api/auth/mail-status — email configured hai ya nahi (secrets nahi dikhte)
+router.get('/mail-status', (_req, res) => {
+  res.json(mailConfig())
 })
 
 // POST /api/auth/verify-code — { email, purpose, code }

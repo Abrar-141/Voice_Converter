@@ -11,6 +11,7 @@
     "start:web": "npm --prefix ../frontend run build && node server.js",
     "build:all": "npm --prefix ../frontend run build && npm --prefix ../admin run build",
     "install:all": "npm install && npm --prefix ../frontend install && npm --prefix ../admin install",
+    "mail:test": "node scripts/mail-test.js",
     "reset-password": "node scripts/reset-password.js"
   },
   "keywords": [],
@@ -24,6 +25,7 @@
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.11.1",
+    "nodemailer": "^10.6.2",
     "socket.io": "^4.8.4"
   }
 }

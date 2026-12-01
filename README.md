@@ -40,6 +40,32 @@ VITE_API_BASE_URL=http://localhost:5000
 
 ---
 
+## 2b) Email codes — verification / forgot password (optional)
+
+Asli email par code bhejne ke liye **Gmail App Password** chahiye:
+
+1. Google Account → **Security** → **2-Step Verification** ON karo
+2. Usi page → **App passwords** → naam `Voice Converter` → **Create** → 16-char password copy karo
+3. `backend\.env` mein ye bharo:
+
+```
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=465
+MAIL_SECURE=true
+MAIL_USER=your@gmail.com
+MAIL_PASS=abcdefghijklmnop      # app password (spaces ke baghair)
+MAIL_FROM=Voice Converter <your@gmail.com>
+ALLOW_DEV_CODE=false            # production: demo code band
+```
+
+4. Test karo: `npm run mail:test` → aapke inbox mein test email aayega
+5. Status check: http://localhost:5000/api/auth/mail-status → `"ready": true`
+
+Ab **signup verification**, **forgot password** aur **email verify** ka 6-digit code email par aayega.
+SMTP set na ho to app demo mode mein code screen par dikha deta hai (testing ke liye).
+
+---
+
 ## 3) Development chalao (roz ka kaam)
 
 ```powershell
