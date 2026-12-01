@@ -19,6 +19,7 @@ import apiClient from '../api/client'
 import { consumePoints } from '../api/points'
 import { readAvatar, PROFILE_EVENT } from '../api/profile'
 import { speakDubbed, getVoicePrefs, VOICE_EVENT } from '../services/voicePrefs'
+import { playConnectBeep, playEndSound, playRingtone, alertInvite, alertTranscript } from '../services/alerts'
 const API_BASE = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:5000' : '')
 
 /* Settings wali profile picture (camera off hone par tile/thumb/person list mein dikhti hai) */
@@ -1379,6 +1380,8 @@ export default function MeetingPage({ onBack, initialRoomId = '', onOpenPricing 
       const meetingId = data?.meeting?._id
       if (!meetingId) throw new Error('Meeting id missing from server')
       lastRemoteIdRef.current = meetingId
+      /* Settings → "Transcript ready alerts" */
+      alertTranscript('Transcript ready', `${payload.title || 'Meeting'} — ${(payload.transcript || []).length} lines save ho gayin`)
 
       const uploaded = []
       let failed = 0
@@ -2266,6 +2269,8 @@ export default function MeetingPage({ onBack, initialRoomId = '', onOpenPricing 
       saveMeetingToMongo(entry, finalRecordings)
     }
     setStage('summary')
+    /* Settings → "End call sound" */
+    playEndSound()
     endGuardRef.current = false
   }
   endMeetingRef.current = endMeeting
@@ -2350,6 +2355,9 @@ export default function MeetingPage({ onBack, initialRoomId = '', onOpenPricing 
             email: msg.email || '',
             at: Date.now(),
           }]))
+        /* Settings → ringtone + "New meeting invites" alert */
+        playRingtone(1)
+        alertInvite('Meeting join request', `${msg.name || 'Guest'} room mein aana chahta hai`)
         return
       }
       if (msg.type === 'transcript' && (msg.text || msg.translated)) {
@@ -2522,6 +2530,16 @@ export default function MeetingPage({ onBack, initialRoomId = '', onOpenPricing 
 
   /* Settings wali profile picture — camera off hone par dikhti hai */
   const meAvatar = useMyAvatar()
+
+  /* Settings → "Connected beep" — meeting join hote hi ek dafa */
+  const liveBeepedRef = useRef(false)
+  useEffect(() => {
+    if (stage === 'live' && !liveBeepedRef.current) {
+      liveBeepedRef.current = true
+      playConnectBeep()
+    }
+    if (stage !== 'live') liveBeepedRef.current = false
+  }, [stage])
 
   /* Settings mein Voice & Translation defaults badle → meeting mein live apply */
   useEffect(() => {

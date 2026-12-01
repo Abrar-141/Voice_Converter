@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { io } from 'socket.io-client'
 import apiClient from '../api/client'
 import { patchProfile } from '../api/profile'
+import { NOTIFY_EVENT } from '../services/alerts'
 import logo from '../services/pictures/Logo_App.png.jpg'
 import '../css/LogoApp.css'
 import HomeScreen from './HomeScreen'
@@ -121,6 +122,19 @@ export default function LogoApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id])
 
+  /* in-app notifications (Settings → Appearance & Alerts ke toggles) */
+  const [notices, setNotices] = useState([])
+  useEffect(() => {
+    const onNotify = (event) => {
+      const detail = event?.detail || {}
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+      setNotices((prev) => [...prev.slice(-3), { id, ...detail }])
+      setTimeout(() => setNotices((prev) => prev.filter((n) => n.id !== id)), 5200)
+    }
+    window.addEventListener(NOTIFY_EVENT, onNotify)
+    return () => window.removeEventListener(NOTIFY_EVENT, onNotify)
+  }, [])
+
   const openAuth = (tab) => { setPage(tab === 'login' ? 'login' : 'signup') }
   const goHome = () => setPage('home2')
   const logout = () => {
@@ -190,6 +204,21 @@ export default function LogoApp() {
     return (
       <div className="app-shell">
         <AppNav current={page} user={user} onNavigate={setPage} onLogout={logout} />
+
+        {/* in-app notifications (naam / invite / credits / transcript) */}
+        <div className="vc-toasts" aria-live="polite">
+          {notices.map((n) => (
+            <div key={n.id} className={`vc-toast ${n.kind || 'info'}`}>
+              <span className="vc-toast-ic">
+                {n.kind === 'credit' ? '⚠️' : n.kind === 'transcript' ? '📝' : n.kind === 'invite' ? '📩' : '🔔'}
+              </span>
+              <div className="vc-toast-body">
+                <strong>{n.title}</strong>
+                {n.body && <span>{n.body}</span>}
+              </div>
+            </div>
+          ))}
+        </div>
 
         <div className="app-shell-body">
           {page === 'home2' && (

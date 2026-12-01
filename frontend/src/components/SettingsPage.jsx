@@ -8,6 +8,7 @@ import {
 import '../css/SettingsPage.css'
 import { patchProfile } from '../api/profile'
 import { publishVoicePrefs } from '../services/voicePrefs'
+import { setAlertPrefs, askNotifyPermission } from '../services/alerts'
 
 const LANGS = ['Hindi', 'Urdu', 'English', 'Spanish', 'French', 'Arabic', 'Japanese']
 const PERSONAS = ['Deep Male', 'Gentle Female', 'Studio Crisp', 'Natural Conversational']
@@ -420,6 +421,15 @@ export default function SettingsPage({ onBack, onLogout, onOpenPricing }) {
       speed: prefs.speed,
       pitch: prefs.pitch,
       blend: prefs.blend,
+    })
+    /* Appearance & Alerts ke toggles → sounds/notifications turant update */
+    setAlertPrefs({
+      sfxRing: prefs.sfxRing,
+      sfxConnect: prefs.sfxConnect,
+      sfxEnd: prefs.sfxEnd,
+      notifyInvites: prefs.notifyInvites,
+      notifyCredits: prefs.notifyCredits,
+      notifyTranscripts: prefs.notifyTranscripts,
     })
     const mode = prefs.theme === 'system'
       ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
@@ -1090,7 +1100,7 @@ export default function SettingsPage({ onBack, onLogout, onOpenPricing }) {
                 <Toggle on={prefs.sfxEnd} onChange={(v) => set('sfxEnd', v)} />
               </Row>
               <Row title="New meeting invites" desc="Jab koi invite bheje">
-                <Toggle on={prefs.notifyInvites} onChange={(v) => set('notifyInvites', v)} />
+                <Toggle on={prefs.notifyInvites} onChange={(v) => { set('notifyInvites', v); if (v) askNotifyPermission() }} />
               </Row>
               <Row title="Credit low warnings" desc="Alert when minutes run low">
                 <Toggle on={prefs.notifyCredits} onChange={(v) => set('notifyCredits', v)} />

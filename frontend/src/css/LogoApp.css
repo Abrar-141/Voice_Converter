@@ -83,3 +83,17 @@
   text-transform: uppercase;
   opacity: 0.7;
 }
+
+
+/* in-app notification toasts (Settings -> Appearance & Alerts) */
+.vc-toasts { position: fixed; top: 74px; right: 16px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.vc-toast { display: flex; gap: 8px; align-items: flex-start; min-width: 230px; max-width: 340px; padding: 10px 12px; border-radius: 12px; background: #ffffff; border: 1px solid #cfe0ff; box-shadow: 0 12px 30px rgba(15, 40, 90, 0.18); animation: vcToastIn 0.22s ease-out; }
+.vc-toast.invite { border-color: #9cc4ff; }
+.vc-toast.credit { border-color: #fca5a5; background: #fff7f7; }
+.vc-toast.transcript { border-color: #bbf7d0; background: #f6fffa; }
+.vc-toast-ic { font-size: 15px; line-height: 1.2; }
+.vc-toast-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vc-toast-body strong { font-size: 0.8rem; color: #13306b; }
+.vc-toast-body span { font-size: 0.74rem; color: #46679e; line-height: 1.35; }
+@keyframes vcToastIn { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: none; } }
+@media (max-width: 640px) { .vc-toasts { left: 12px; right: 12px; top: auto; bottom: 90px; } .vc-toast { max-width: none; } }

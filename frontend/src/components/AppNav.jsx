@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import logo from '../services/pictures/Logo_App.png.jpg'
 import '../css/AppNav.css'
+import { alertCredit } from '../services/alerts'
 
 /* Shared navbar — shown on every page after login.
    `current` decides which link is highlighted. */
@@ -56,8 +57,21 @@ export default function AppNav({ current, user, onNavigate, onLogout }) {
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (cancelled) return
-          if (data) apply(data.points ?? 0)
-          else if (!token) apply(0)
+          if (data) {
+            apply(data.points ?? 0)
+            /* Settings → "Credit low warnings" */
+            const left = Math.max(0, Number(data.usage?.remaining || 0)) + Number(data.credits?.minutes || 0)
+            const limit = Number(data.usage?.minutesLimit || 0)
+            const threshold = Math.max(5, Math.round(limit * 0.1))
+            try {
+              if (limit > 0 && left <= threshold && sessionStorage.getItem('vc_credit_warned') !== '1') {
+                sessionStorage.setItem('vc_credit_warned', '1')
+                alertCredit('Minutes low', `Sirf ${left} minute bache hain — plans se top-up karo`)
+              } else if (left > threshold) {
+                sessionStorage.removeItem('vc_credit_warned')
+              }
+            } catch { /* noop */ }
+          } else if (!token) apply(0)
         })
         .catch(() => { if (!token) apply(0) })
     }

@@ -12,6 +12,7 @@ import apiClient from '../api/client'
 import { translateMeetingText } from '../services/meetingNotes'
 import { readAvatar, PROFILE_EVENT } from '../api/profile'
 import { getVoicePrefs, VOICE_EVENT } from '../services/voicePrefs'
+import { playConnectBeep, playEndSound, playRingtone, alertInvite } from '../services/alerts'
 import { consumePoints } from '../api/points'
 
 const LANGS = [
@@ -814,6 +815,9 @@ export default function CallPage({ onOpenPricing }) {
       setRequests((prev) => prev.filter((r) => r.id !== req.id))
       addFriendAsContact(name, req.bg)
       setFriendStatus(`@${raw} accepted your friend request ✅`)
+      /* Settings → ringtone + "New invites" alert */
+      playRingtone(1)
+      alertInvite('Friend request accepted', `@${raw} ab aapke contacts mein hai`)
     }, 2600)
   }
 
@@ -920,6 +924,8 @@ export default function CallPage({ onOpenPricing }) {
     setCaptions([])
     capIdx.current = 0
     setStage('live')
+    /* Settings → "Connected beep" */
+    playConnectBeep()
     if (callMode === 'video') {
       const ok = await ensureCamera()
       setCamOn(ok)
@@ -954,6 +960,8 @@ export default function CallPage({ onOpenPricing }) {
         : c)))
     }
     stopCamera()
+    /* Settings → "End call sound" */
+    playEndSound()
     /* points: 1 point = 1 minute — server par persist hota hai */
     if (seconds > 0) consumePoints({ minutes: seconds / 60 })
     setStage('chat')
