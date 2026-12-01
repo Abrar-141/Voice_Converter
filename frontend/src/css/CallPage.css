@@ -2481,3 +2481,8 @@ html:not([data-mode="light"]) .call-root .call-msgs-empty p { color: #dbeafe; }
   width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block;
 }
 .call-invite-avatar { overflow: hidden; }
+/* profile picture - call sidebar ka apna profile bar (A ki jagah tasveer) */
+.call-userbar-ava img {
+  width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block;
+}
+.call-userbar-ava { overflow: hidden; }

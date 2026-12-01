@@ -1127,7 +1127,9 @@ export default function CallPage({ onOpenPricing }) {
         )}
 
         <button className="call-userbar" type="button" onClick={openChatSettings} title="Chat settings">
-          <span className="call-userbar-ava">{initials(profileName || 'You')}</span>
+          <span className="call-userbar-ava">
+            {meAvatar ? <img src={meAvatar} alt={profileName || 'me'} /> : initials(profileName || 'You')}
+          </span>
           <span className="call-userbar-info">
             <strong>{profileName || 'You'}</strong>
             <span>@{username || 'set username'}</span>

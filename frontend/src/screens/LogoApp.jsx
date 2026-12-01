@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { io } from 'socket.io-client'
 import apiClient from '../api/client'
+import { patchProfile } from '../api/profile'
 import logo from '../services/pictures/Logo_App.png.jpg'
 import '../css/LogoApp.css'
 import HomeScreen from './HomeScreen'
@@ -111,7 +112,8 @@ export default function LogoApp() {
           phone: p.phone || '',
           avatar: p.avatar || '',
         }
-        try { localStorage.setItem('vc_user', JSON.stringify(next)) } catch { /* noop */ }
+        /* localStorage + `vc:profile` event → nav, chat, call, meeting sab turant update */
+        patchProfile(next)
         setUser(next)
       })
       .catch(() => { /* offline / expired token */ })
