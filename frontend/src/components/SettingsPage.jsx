@@ -139,8 +139,14 @@ export default function SettingsPage({ onBack, onLogout }) {
   const [prefs, setPrefs] = useState(loadPrefs)
   const set = (k, v) => setPrefs((p) => ({ ...p, [k]: v }))
 
-  /* ── per-section save state ── */
+  /* per-section save state */
   const [sectionStatus, setSectionStatus] = useState({})
+  /* ek waqt par sirf ek section dikhta hai (default: Account & Profile) */
+  const [activeSection, setActiveSection] = useState('st-profile')
+  const selectSection = (id) => {
+    setActiveSection(id)
+    try { window.scrollTo({ top: 0, behavior: 'smooth' }) } catch { /* noop */ }
+  }
   const [syncError, setSyncError] = useState('')
   const [authed, setAuthed] = useState(() => Boolean(getToken()))
   const [sectionsLoading, setSectionsLoading] = useState(false)
@@ -487,14 +493,19 @@ export default function SettingsPage({ onBack, onLogout }) {
           {SECTIONS.map((s) => {
             const Icon = s.icon
             return (
-              <button key={s.id} className="st-side-btn" onClick={() => document.getElementById(s.id)?.scrollIntoView({ behavior: 'smooth' })}>
+              <button
+                key={s.id}
+                className={`st-side-btn ${activeSection === s.id ? 'active' : ''}`}
+                onClick={() => selectSection(s.id)}
+                aria-current={activeSection === s.id ? 'page' : undefined}
+              >
                 <Icon size={14} /> <span>{s.label}</span>
               </button>
             )
           })}
         </aside>
 
-        <main className="st-main">
+        <main className="st-main" data-active={activeSection}>
           <header className="st-head">
             <h1 className="st-title">Settings & <span>Preferences</span></h1>
             <p className="st-sub">Every section has its own Save button — profile, password, audio, translation, privacy and appearance are saved to the backend separately.</p>

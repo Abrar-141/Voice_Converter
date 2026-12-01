@@ -50,6 +50,21 @@
 
 /* sections & cards */
 .st-sec { display: flex; flex-direction: column; gap: 0.9rem; scroll-margin-top: 1.5rem; }
+
+/* ek waqt par sirf active section dikhta hai (baqi sab hidden) */
+.st-main[data-active="st-profile"]    > section.st-sec:not(#st-profile),
+.st-main[data-active="st-audio"]      > section.st-sec:not(#st-audio),
+.st-main[data-active="st-voice"]      > section.st-sec:not(#st-voice),
+.st-main[data-active="st-privacy"]    > section.st-sec:not(#st-privacy),
+.st-main[data-active="st-history"]    > section.st-sec:not(#st-history),
+.st-main[data-active="st-billing"]    > section.st-sec:not(#st-billing),
+.st-main[data-active="st-appearance"] > section.st-sec:not(#st-appearance),
+.st-main[data-active="st-danger"]     > section.st-sec:not(#st-danger) { display: none; }
+
+/* sidebar: active section highlight (border ki jagah inset shadow — layout shift na ho) */
+.st-side-btn.active { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-border); font-weight: 800; }
+html:not([data-mode="light"]) .st-side-btn.active { color: #1d4ed8; background: rgba(29, 78, 216, 0.14); box-shadow: inset 0 0 0 1px rgba(29, 78, 216, 0.35); }
+[data-mode="light"] .st-side-btn.active { color: #13306b; background: #dbe9ff; box-shadow: inset 0 0 0 1px #9cc4ff; }
 .st-sec-title { display: flex; align-items: center; gap: 0.5rem; font-size: 1.05rem; font-weight: 800; color: var(--accent); margin: 0; }
 .st-card { border-radius: 1.25rem; border: 1px solid var(--border); background: var(--bg-card); padding: 1.1rem 1.25rem; display: flex; flex-direction: column; gap: 0.35rem; }
 
