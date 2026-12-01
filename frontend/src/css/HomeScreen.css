@@ -415,7 +415,13 @@
 .vc-divider { display: flex; align-items: center; gap: 0.8rem; margin: 1.2rem 0; color: var(--text-dim); font-size: 0.8rem; }
 .vc-divider::before, .vc-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
 
-.vc-form { display: flex; flex-direction: column; gap: 0.8rem; }
+.vc-form { position: relative; display: flex; flex-direction: column; gap: 0.8rem; }
+/* browser autofill absorb karne wale decoy inputs - screen se bahar, invisible */
+.vc-autofill-guard {
+  position: absolute; left: -9999px; top: 0;
+  width: 1px; height: 1px;
+  overflow: hidden; opacity: 0; pointer-events: none;
+}
 .vc-input {
   width: 100%; background: var(--bg-input); border: 1px solid var(--border);
   border-radius: 10px; padding: 0.75rem 1rem; color: var(--text);

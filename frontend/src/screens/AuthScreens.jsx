@@ -86,6 +86,16 @@ function AuField({ icon: Icon, trailing, suffix, error, hint, ...props }) {
   )
 }
 
+/* Browsers (Chrome / Edge) saved email + password ko auto bhar dete hain, chahe
+   autoComplete="off" ho. Ye off-screen decoy pair wahi autofill absorb karta hai
+   aur asli inputs tab tak readOnly rehte hain jab tak user form ko touch na kare. */
+const AutofillGuard = () => (
+  <div className="au-autofill-guard" aria-hidden="true">
+    <input type="text" name="vc-decoy-user" autoComplete="username" tabIndex={-1} readOnly />
+    <input type="password" name="vc-decoy-pass" autoComplete="current-password" tabIndex={-1} readOnly />
+  </div>
+)
+
 const EyeBtn = ({ show, onToggle }) => (
   <button type="button" className="au-eye" onClick={onToggle} aria-label="Show password">
     {show ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -100,14 +110,16 @@ const saveAuth = (data) => {
 
 /* ══════════════════════ LOGIN ══════════════════════ */
 export function LoginPage({ onBack, onSignup, onForgot, onAuthed }) {
-  const [email, setEmail] = useState(() => {
-    try { return localStorage.getItem('vc_last_email') || '' } catch { return '' }
-  })
+  /* email khud se prefill nahi hoti — field hamesha khali start hoti hai */
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
   const [remember, setRemember] = useState(true)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  /* browser autofill rokne ke liye fields pehle readOnly rehti hain */
+  const [fieldsReady, setFieldsReady] = useState(false)
+  const unlockFields = () => setFieldsReady(true)
 
   const submit = async (e) => {
     e.preventDefault()
@@ -133,11 +145,16 @@ export function LoginPage({ onBack, onSignup, onForgot, onAuthed }) {
         <p>Continue your conversations in any language.</p>
       </div>
 
-      <form className="au-form" onSubmit={submit} noValidate autoComplete="off">
-        <AuField icon={Mail} type="text" placeholder="Email or username" value={email}
-          onChange={(e) => { setEmail(e.target.value); setError('') }} autoComplete="off" />
-        <AuField icon={Lock} type={show ? 'text' : 'password'} placeholder="Password" value={password}
-          onChange={(e) => { setPassword(e.target.value); setError('') }} autoComplete="off"
+      <form className="au-form" onSubmit={submit} noValidate autoComplete="off" onPointerDownCapture={unlockFields}>
+        <AutofillGuard />
+        <AuField icon={Mail} type="text" name="vc-login-user" autoComplete="off"
+          readOnly={!fieldsReady} onFocus={unlockFields}
+          placeholder="Email or username" value={email}
+          onChange={(e) => { setEmail(e.target.value); setError('') }} />
+        <AuField icon={Lock} type={show ? 'text' : 'password'} name="vc-login-secret" autoComplete="new-password"
+          readOnly={!fieldsReady} onFocus={unlockFields}
+          placeholder="Password" value={password}
+          onChange={(e) => { setPassword(e.target.value); setError('') }}
           trailing={<EyeBtn show={show} onToggle={() => setShow((v) => !v)} />} />
 
         <div className="au-row">
@@ -173,6 +190,9 @@ export function SignupPage({ onBack, onLogin, onPending }) {
   const [agree, setAgree] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  /* browser saved email/password autofill na kare — fields pehle readOnly */
+  const [fieldsReady, setFieldsReady] = useState(false)
+  const unlockFields = () => setFieldsReady(true)
 
   const set = (k) => (e) => { setForm((p) => ({ ...p, [k]: e.target.value })); setError('') }
   const emailValue = form.email.includes('@') ? form.email.trim() : `${form.email.trim()}@gmail.com`
@@ -220,11 +240,18 @@ export function SignupPage({ onBack, onLogin, onPending }) {
         <p>Free forever plan — 45 minutes, no card needed.</p>
       </div>
 
-      <form className="au-form" onSubmit={submit} noValidate autoComplete="off">
-        <AuField icon={User} type="text" placeholder="Full name" value={form.name} onChange={set('name')} />
-        <AuField icon={Mail} type="text" placeholder="yourname" suffix="@gmail.com"
+      <form className="au-form" onSubmit={submit} noValidate autoComplete="off" onPointerDownCapture={unlockFields}>
+        <AutofillGuard />
+        <AuField icon={User} type="text" name="vc-signup-name" autoComplete="off"
+          readOnly={!fieldsReady} onFocus={unlockFields}
+          placeholder="Full name" value={form.name} onChange={set('name')} />
+        <AuField icon={Mail} type="text" name="vc-signup-user" autoComplete="off"
+          readOnly={!fieldsReady} onFocus={unlockFields}
+          placeholder="yourname" suffix="@gmail.com"
           value={form.email} onChange={set('email')} hint="Or type your full email address" />
-        <AuField icon={Lock} type={show ? 'text' : 'password'} placeholder="Password (8+ characters)"
+        <AuField icon={Lock} type={show ? 'text' : 'password'} name="vc-signup-secret" autoComplete="new-password"
+          readOnly={!fieldsReady} onFocus={unlockFields}
+          placeholder="Password (8+ characters)"
           value={form.password} onChange={set('password')}
           trailing={<EyeBtn show={show} onToggle={() => setShow((v) => !v)} />} />
 
@@ -235,7 +262,9 @@ export function SignupPage({ onBack, onLogin, onPending }) {
           </div>
         )}
 
-        <AuField icon={Lock} type={show ? 'text' : 'password'} placeholder="Confirm password"
+        <AuField icon={Lock} type={show ? 'text' : 'password'} name="vc-signup-secret2" autoComplete="new-password"
+          readOnly={!fieldsReady} onFocus={unlockFields}
+          placeholder="Confirm password"
           value={form.confirm} onChange={set('confirm')} />
 
         <label className="au-terms">
@@ -272,6 +301,9 @@ export function ForgotPage({ onBack, onLogin }) {
   const [show, setShow] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  /* browser autofill band — fields pehle readOnly rehti hain */
+  const [fieldsReady, setFieldsReady] = useState(false)
+  const unlockFields = () => setFieldsReady(true)
 
   const sendCode = async (e) => {
     e?.preventDefault()
@@ -317,8 +349,11 @@ export function ForgotPage({ onBack, onLogin }) {
       </div>
 
       {step === 'email' && (
-        <form className="au-form" onSubmit={sendCode} noValidate>
-          <AuField icon={Mail} type="text" placeholder="Account email" value={email}
+        <form className="au-form" onSubmit={sendCode} noValidate autoComplete="off" onPointerDownCapture={unlockFields}>
+          <AutofillGuard />
+          <AuField icon={Mail} type="text" name="vc-reset-user" autoComplete="off"
+            readOnly={!fieldsReady} onFocus={unlockFields}
+            placeholder="Account email" value={email}
             onChange={(e) => { setEmail(e.target.value); setError('') }} />
           {error && <p className="au-form-error">{error}</p>}
           <button type="submit" className="au-submit" disabled={busy}>
@@ -328,14 +363,20 @@ export function ForgotPage({ onBack, onLogin }) {
       )}
 
       {step === 'code' && (
-        <form className="au-form" onSubmit={reset} noValidate>
+        <form className="au-form" onSubmit={reset} noValidate autoComplete="off" onPointerDownCapture={unlockFields}>
+          <AutofillGuard />
           {devCode && <p className="au-devcode">Demo code: <strong>{devCode}</strong></p>}
           <AuField icon={KeyRound} type="text" inputMode="numeric" maxLength={6} placeholder="6-digit code"
+            autoComplete="one-time-code"
             value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError('') }} />
-          <AuField icon={Lock} type={show ? 'text' : 'password'} placeholder="New password"
+          <AuField icon={Lock} type={show ? 'text' : 'password'} name="vc-reset-secret" autoComplete="new-password"
+            readOnly={!fieldsReady} onFocus={unlockFields}
+            placeholder="New password"
             value={password} onChange={(e) => { setPassword(e.target.value); setError('') }}
             trailing={<EyeBtn show={show} onToggle={() => setShow((v) => !v)} />} />
-          <AuField icon={Lock} type={show ? 'text' : 'password'} placeholder="Confirm new password"
+          <AuField icon={Lock} type={show ? 'text' : 'password'} name="vc-reset-secret2" autoComplete="new-password"
+            readOnly={!fieldsReady} onFocus={unlockFields}
+            placeholder="Confirm new password"
             value={confirm} onChange={(e) => { setConfirm(e.target.value); setError('') }} />
           {error && <p className="au-form-error">{error}</p>}
           <button type="submit" className="au-submit" disabled={busy}>

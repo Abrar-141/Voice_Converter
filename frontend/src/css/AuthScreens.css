@@ -115,7 +115,13 @@
 .au-head h2 { margin: 0.2rem 0 0; font-size: 1.5rem; font-weight: 850; letter-spacing: -0.02em; color: #13306b; }
 .au-head p { margin: 0; font-size: 0.82rem; color: #46679e; line-height: 1.5; }
 
-.au-form { display: flex; flex-direction: column; gap: 0.62rem; }
+.au-form { position: relative; display: flex; flex-direction: column; gap: 0.62rem; }
+/* browser autofill absorb karne wale decoy inputs — screen se bahar, invisible */
+.au-autofill-guard {
+  position: absolute; left: -9999px; top: 0;
+  width: 1px; height: 1px;
+  overflow: hidden; opacity: 0; pointer-events: none;
+}
 .au-field-wrap { display: flex; flex-direction: column; gap: 0.22rem; }
 .au-field {
   display: flex; align-items: center; gap: 0.5rem;

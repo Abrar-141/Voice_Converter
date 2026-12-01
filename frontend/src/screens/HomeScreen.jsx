@@ -268,10 +268,15 @@ function AuthPanel({ defaultTab = 'signin' }) {
           Continue with Google
         </button>
         <div className="vc-divider"><span>or</span></div>
-        <form className="vc-form" onSubmit={e => e.preventDefault()}>
-          {tab === 'signup' && <input className="vc-input" type="text" placeholder="Full Name" />}
-          <input className="vc-input" type="email" placeholder="Email Address" />
-          <input className="vc-input" type="password" placeholder="Password" />
+        <form className="vc-form" onSubmit={e => e.preventDefault()} autoComplete="off">
+          {/* browser saved email/password autofill na kare */}
+          <div className="vc-autofill-guard" aria-hidden="true">
+            <input type="text" name="vc-decoy-user" autoComplete="username" tabIndex={-1} readOnly />
+            <input type="password" name="vc-decoy-pass" autoComplete="current-password" tabIndex={-1} readOnly />
+          </div>
+          {tab === 'signup' && <input className="vc-input" type="text" name="vc-signup-name" autoComplete="off" placeholder="Full Name" />}
+          <input className="vc-input" type="email" name="vc-portal-user" autoComplete="off" placeholder="Email Address" />
+          <input className="vc-input" type="password" name="vc-portal-secret" autoComplete="new-password" placeholder="Password" />
           {tab === 'signup' && (
             <select className="vc-input vc-select">
               <option value="">Preferred Language</option>

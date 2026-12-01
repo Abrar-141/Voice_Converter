@@ -543,9 +543,9 @@ export default function SettingsPage({ onBack, onLogout }) {
               </Row>
               <Row title="Password" desc="Change your password here — saved separately">
                 <div className="st-pw-grid">
-                  <input className="st-input" type="password" placeholder="Current password" value={pwForm.current} onChange={(e) => setPwForm((f) => ({ ...f, current: e.target.value }))} />
-                  <input className="st-input" type="password" placeholder="New password (6+)" value={pwForm.next} onChange={(e) => setPwForm((f) => ({ ...f, next: e.target.value }))} />
-                  <input className="st-input" type="password" placeholder="Confirm new password" value={pwForm.confirm} onChange={(e) => setPwForm((f) => ({ ...f, confirm: e.target.value }))} />
+                  <input className="st-input" type="password" name="vc-pw-current" autoComplete="off" placeholder="Current password" value={pwForm.current} onChange={(e) => setPwForm((f) => ({ ...f, current: e.target.value }))} />
+                  <input className="st-input" type="password" name="vc-pw-next" autoComplete="new-password" placeholder="New password (6+)" value={pwForm.next} onChange={(e) => setPwForm((f) => ({ ...f, next: e.target.value }))} />
+                  <input className="st-input" type="password" name="vc-pw-confirm" autoComplete="new-password" placeholder="Confirm new password" value={pwForm.confirm} onChange={(e) => setPwForm((f) => ({ ...f, confirm: e.target.value }))} />
                   <button className={`st-save ${pwBusy ? 'busy' : ''}`} onClick={savePassword} disabled={pwBusy}>
                     {pwBusy ? <Loader2 size={13} className="st-spin" /> : <Lock size={13} />}
                     {pwBusy ? 'Updating…' : 'Update password'}
@@ -826,7 +826,7 @@ export default function SettingsPage({ onBack, onLogout }) {
               </Row>
               <Row title="Delete account from server" desc="Backend account + saved settings permanently delete honge (password zaroori)">
                 <div className="st-pw-grid">
-                  <input className="st-input" type="password" placeholder="Account password" value={dangerForm.password} onChange={(e) => setDangerForm((f) => ({ ...f, password: e.target.value }))} />
+                  <input className="st-input" type="password" name="vc-pw-danger" autoComplete="off" placeholder="Account password" value={dangerForm.password} onChange={(e) => setDangerForm((f) => ({ ...f, password: e.target.value }))} />
                   <input className="st-input" placeholder="Type DELETE" value={dangerForm.confirm} onChange={(e) => setDangerForm((f) => ({ ...f, confirm: e.target.value }))} />
                   <button className="st-btn danger small" onClick={deleteAccount} disabled={dangerForm.confirm.trim().toUpperCase() !== 'DELETE'}>
                     <Trash2 size={13} /> Delete from server

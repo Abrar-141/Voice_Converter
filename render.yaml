@@ -1,0 +1,24 @@
+services:
+  # ── Backend API + Socket.IO (Render free web service) ──
+  # Render Dashboard → New → Blueprint → repo select karo, ye file auto detect hoti hai.
+  - type: web
+    name: voice-converter-api
+    runtime: node
+    plan: free
+    region: singapore            # apne users ke qareeb (oregon / frankfurt / singapore)
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 20.11.1
+      - key: MONGO_URI            # MongoDB Atlas connection string (secret)
+        sync: false
+      - key: JWT_SECRET           # Render khud random secret bana deta hai
+        generateValue: true
+      - key: CLIENT_URL           # e.g. https://voice-converter.vercel.app  (no trailing slash)
+        sync: false
+      - key: ADMIN_URL            # e.g. https://voice-converter-admin.vercel.app
+        sync: false

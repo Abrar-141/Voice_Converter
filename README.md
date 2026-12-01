@@ -43,3 +43,24 @@ npm run dev
 | Health | http://localhost:5000/health | http://192.168.0.231:5000/health | 5000 |
 
 > LAN IP (Wi-Fi): `192.168.0.231` — mobile/doosre device se kholne ke liye Vite ko `--host` se chalana hoga.
+
+---
+
+## Deploy & Play Store (free)
+
+Poora step-by-step guide: **[DEPLOY.md](./DEPLOY.md)**
+
+Short version:
+
+| Part | Free host | Notes |
+|---|---|---|
+| Frontend (Vite + React / PWA) | Vercel / Cloudflare Pages | env: `VITE_API_BASE_URL`, `VITE_SOCKET_URL` |
+| Backend (Express + Socket.IO) | Render — `render.yaml` ready hai | env: `MONGO_URI`, `JWT_SECRET`, `CLIENT_URL`, `ADMIN_URL` |
+| Database | MongoDB Atlas M0 (512 MB free) | Network Access `0.0.0.0/0` |
+| Android app | PWABuilder (TWA) → free AAB/APK | Play Store publish = $25 one-time |
+
+PWA files jo already add ho chuke hain: `frontend/public/manifest.webmanifest`, `frontend/public/sw.js`,
+`frontend/public/icons/*`, `frontend/public/privacy.html`, `frontend/public/.well-known/assetlinks.json`.
+
+Env templates: `backend/.env.example`, `frontend/.env.example`, `admin/.env.example`.
+
