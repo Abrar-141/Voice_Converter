@@ -1,6 +1,5 @@
-/* .env hamesha backend folder se load ho — chahe server kisi bhi cwd se start ho
-   (Render/`node backend/server.js` dono cases mein sahi chalta hai).
-   Render par env vars platform se aate hain, dotenv unhe override nahi karta. */
+/* .env hamesha backend folder se load ho — chahe server kisi bhi cwd se start ho.
+   (dotenv pehle se set env vars ko override nahi karta). */
 require('dotenv').config({ path: require('path').join(__dirname, '.env') });
 const express = require('express');
 const http = require('http');
@@ -48,10 +47,10 @@ app.get('/health', (req, res) => {
   res.json({ status: 'OK', timestamp: new Date().toISOString() });
 });
 
-/* ── single-origin deploy ──────────────────────────────────────────────────
-   Agar frontend ka production build (frontend/dist) mojood hai to usko isi
-   server se serve karo. Isse ek hi URL par app + API + socket chalte hain
-   (CORS, alag domain, env vars ki zaroorat nahi).                                */
+/* ── local full-app mode ───────────────────────────────────────────────────
+   Agar frontend ka build (frontend/dist) mojood hai to usko isi server se
+   serve karo — `npm run start:web` isi wajah se http://localhost:5000 par
+   poori app chalata hai.                                                       */
 const distDir = path.join(__dirname, '..', 'frontend', 'dist');
 if (fs.existsSync(path.join(distDir, 'index.html'))) {
   app.use(express.static(distDir, { dotfiles: 'allow' }));

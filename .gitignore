@@ -16,9 +16,6 @@ build/
 *.log
 **/logs/
 
-# cloudflared binary downloaded by `npm run share`
-**/scripts/bin/
-
 # local tooling (GitHub par nahi chahiye)
 .claude/
 check-css.ps1
