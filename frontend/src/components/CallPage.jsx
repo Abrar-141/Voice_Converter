@@ -11,6 +11,7 @@ import '../css/CallPage.css'
 import apiClient from '../api/client'
 import { translateMeetingText } from '../services/meetingNotes'
 import { readAvatar, PROFILE_EVENT } from '../api/profile'
+import { getVoicePrefs, VOICE_EVENT } from '../services/voicePrefs'
 import { consumePoints } from '../api/points'
 
 const LANGS = [
@@ -248,6 +249,22 @@ export default function CallPage({ onOpenPricing }) {
       window.removeEventListener('storage', onProfile)
     }
   }, [])
+
+  /* Settings ke Voice & Translation defaults badle → call page mein live apply */
+  useEffect(() => {
+    const sync = () => {
+      const vp = getVoicePrefs()
+      setSpeakLang(vp.speakLang)
+      setListenLang(vp.listenLang)
+      setAiMix(vp.blend)
+    }
+    window.addEventListener(VOICE_EVENT, sync)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.removeEventListener(VOICE_EVENT, sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [])
   const [nameModalOpen, setNameModalOpen] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
   const [requests, setRequests] = useState([])
@@ -288,12 +305,12 @@ export default function CallPage({ onOpenPricing }) {
   const [stage, setStage] = useState('chat') /* chat | lock | live */
   const [callContact, setCallContact] = useState(null)
   const [callMode, setCallMode] = useState('voice')
-  const [speakLang, setSpeakLang] = useState('Hindi')
-  const [listenLang, setListenLang] = useState('English')
+  const [speakLang, setSpeakLang] = useState(() => getVoicePrefs().speakLang)
+  const [listenLang, setListenLang] = useState(() => getVoicePrefs().listenLang)
   const [muted, setMuted] = useState(false)
   const [speakerOn, setSpeakerOn] = useState(true)
   const [camOn, setCamOn] = useState(false)
-  const [aiMix, setAiMix] = useState(70)
+  const [aiMix, setAiMix] = useState(() => getVoicePrefs().blend)
   const [seconds, setSeconds] = useState(0)
   const [captions, setCaptions] = useState([])
   const capIdx = useRef(0)
@@ -883,11 +900,13 @@ export default function CallPage({ onOpenPricing }) {
     if (!person) { showToast('Add a friend first'); return }
     setCallContact(person)
     setCallMode(mode)
-    setSpeakLang('Hindi')
-    setListenLang(person.speaks)
+    /* Settings ke default languages + blend use karo */
+    const vp = getVoicePrefs()
+    setSpeakLang(vp.speakLang)
+    setListenLang(vp.listenLang || person.speaks)
     setMuted(false)
     setSpeakerOn(true)
-    setAiMix(70)
+    setAiMix(vp.blend)
     setStage('lock')
   }
 

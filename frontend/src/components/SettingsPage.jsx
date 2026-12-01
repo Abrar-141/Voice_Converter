@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import '../css/SettingsPage.css'
 import { patchProfile } from '../api/profile'
+import { publishVoicePrefs } from '../services/voicePrefs'
 
 const LANGS = ['Hindi', 'Urdu', 'English', 'Spanish', 'French', 'Arabic', 'Japanese']
 const PERSONAS = ['Deep Male', 'Gentle Female', 'Studio Crisp', 'Natural Conversational']
@@ -411,6 +412,15 @@ export default function SettingsPage({ onBack, onLogout, onOpenPricing }) {
   /* persist + theme apply */
   useEffect(() => {
     try { localStorage.setItem('vc_prefs', JSON.stringify(prefs)) } catch { /* noop */ }
+    /* Voice & Translation defaults badle → meeting / call turant update ho jayein */
+    publishVoicePrefs({
+      speakLang: prefs.speakLang,
+      listenLang: prefs.listenLang,
+      persona: prefs.persona,
+      speed: prefs.speed,
+      pitch: prefs.pitch,
+      blend: prefs.blend,
+    })
     const mode = prefs.theme === 'system'
       ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
       : prefs.theme

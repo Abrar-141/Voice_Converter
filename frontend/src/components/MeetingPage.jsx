@@ -18,6 +18,7 @@ import {
 import apiClient from '../api/client'
 import { consumePoints } from '../api/points'
 import { readAvatar, PROFILE_EVENT } from '../api/profile'
+import { speakDubbed, getVoicePrefs, VOICE_EVENT } from '../services/voicePrefs'
 const API_BASE = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:5000' : '')
 
 /* Settings wali profile picture (camera off hone par tile/thumb/person list mein dikhti hai) */
@@ -58,23 +59,8 @@ const EMOJIS = ['👍', '❤️', '😂', '🎉', '👏', '✋']
 const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 const now = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
-/* translated voice playback — browser TTS me target language bolta hai */
-const speakTranslation = (text, lang, rate = 1) => {
-  if (!text?.trim() || typeof window === 'undefined' || !('speechSynthesis' in window)) return false
-  try {
-    const synth = window.speechSynthesis
-    const utter = new SpeechSynthesisUtterance(text)
-    const locale = langLocale(lang)
-    utter.lang = locale
-    utter.rate = rate
-    const voice = (synth.getVoices() || []).find((v) => v.lang?.toLowerCase().startsWith(locale.slice(0, 2)))
-    if (voice) utter.voice = voice
-    synth.speak(utter)
-    return true
-  } catch {
-    return false
-  }
-}
+/* translated voice playback — Settings wale persona / speed / pitch / blend ke saath */
+const speakTranslation = (text, lang, rate) => speakDubbed(text, lang, { rate })
 
 /* extract the VC-MT-1234 room ID from a full meeting link (lobby) */
 const extractRoomId = (raw) => {
@@ -626,12 +612,15 @@ export default function MeetingPage({ onBack, initialRoomId = '', onOpenPricing 
   /* identity + Voice Converter translation */
   const [name, setName] = useState(() => storedUserName())
   const currentName = name.trim() || storedUserName() || 'You'
-  const [speakLang, setSpeakLang] = useState('Hindi')
-  const [theirLang, setTheirLang] = useState('English')
-  const [listenLang, setListenLang] = useState('Urdu')
+  const [speakLang, setSpeakLang] = useState(() => getVoicePrefs().speakLang)
+  const [theirLang, setTheirLang] = useState(() => {
+    const vp = getVoicePrefs()
+    return vp.speakLang === 'English' ? 'Urdu' : 'English'
+  })
+  const [listenLang, setListenLang] = useState(() => getVoicePrefs().listenLang)
   const [translationOn, setTranslationOn] = useState(true)
   const [voicePlayback, setVoicePlayback] = useState(true)
-  const [aiMix, setAiMix] = useState(70)
+  const [aiMix, setAiMix] = useState(() => getVoicePrefs().blend)
 
   /* media + meeting controls */
   const [micOn, setMicOn] = useState(false)
@@ -2533,6 +2522,23 @@ export default function MeetingPage({ onBack, initialRoomId = '', onOpenPricing 
 
   /* Settings wali profile picture — camera off hone par dikhti hai */
   const meAvatar = useMyAvatar()
+
+  /* Settings mein Voice & Translation defaults badle → meeting mein live apply */
+  useEffect(() => {
+    const sync = () => {
+      const vp = getVoicePrefs()
+      setSpeakLang(vp.speakLang)
+      setListenLang(vp.listenLang)
+      setAiMix(vp.blend)
+    }
+    window.addEventListener(VOICE_EVENT, sync)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.removeEventListener(VOICE_EVENT, sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [])
+
   const initial = name.trim().charAt(0).toUpperCase() || 'Y'
   /* Join only works with a full link; Start also works with an empty input */
   const canJoinRoom = Boolean(extractLinkRoomId(roomInput))
