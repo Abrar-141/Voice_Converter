@@ -3,7 +3,7 @@ import {
   User, Mail, Phone, Link2, Monitor, Mic, Volume2, Bell, Shield, FileText,
   Cloud, Search, Download, Trash2, CreditCard, Crown, Palette, AlertTriangle,
   X, Check, ArrowLeft, Sparkles, LogOut, Save, Loader2, CheckCircle2, Lock,
-  Globe2, HardDrive,
+  Globe2, HardDrive, RefreshCw,
 } from 'lucide-react'
 import '../css/SettingsPage.css'
 import { patchProfile } from '../api/profile'
@@ -187,7 +187,14 @@ export default function SettingsPage({ onBack, onLogout, onOpenPricing }) {
 
   const buildPayload = {
     profile: () => ({ name, username: uname.replace(/^@/, ''), phone, bio, avatar: avatar || '' }),
-    audio: () => ({ micDevice: prefs.micDevice, speaker: prefs.speaker, noiseSuppress: prefs.noiseSuppress, echoRemoval: prefs.echoRemoval }),
+    audio: () => ({
+      micDevice: prefs.micDevice || '',
+      micDeviceId: prefs.micDeviceId || '',
+      speaker: prefs.speaker || '',
+      speakerDeviceId: prefs.speakerDeviceId || '',
+      noiseSuppress: prefs.noiseSuppress,
+      echoRemoval: prefs.echoRemoval,
+    }),
     voice: () => ({ speakLang: prefs.speakLang, listenLang: prefs.listenLang, persona: prefs.persona, speed: prefs.speed, pitch: prefs.pitch, blend: prefs.blend }),
     privacy: () => ({ autoRecord: prefs.autoRecord, autoTranscript: prefs.autoTranscript, retention: prefs.retention }),
     appearance: () => ({
@@ -469,10 +476,73 @@ export default function SettingsPage({ onBack, onLogout, onOpenPricing }) {
   /* live mic test — real Web Audio analyser */
   const [micTest, setMicTest] = useState(false)
   const [level, setLevel] = useState(0)
+
+  /* ── REAL audio devices (system ke microphones + speakers/headphones) ── */
+  const [micDevices, setMicDevices] = useState([])
+  const [speakerDevices, setSpeakerDevices] = useState([])
+  const [audioNote, setAudioNote] = useState('')
+  const [audioLoading, setAudioLoading] = useState(false)
+
+  const loadAudioDevices = async (askPermission = false) => {
+    const md = navigator.mediaDevices
+    if (!md?.enumerateDevices) {
+      setAudioNote('Ye browser device list support nahi karta — Chrome / Edge use karo')
+      return
+    }
+    setAudioLoading(true)
+    try {
+      if (askPermission) {
+        try {
+          const stream = await md.getUserMedia({ audio: true })
+          stream.getTracks().forEach((t) => t.stop())
+        } catch {
+          setAudioNote('Mic permission block hai — browser mein allow karo, phir Refresh dabao')
+        }
+      }
+      const list = await md.enumerateDevices()
+      const inputs = list.filter((d) => d.kind === 'audioinput')
+      const outputs = list.filter((d) => d.kind === 'audiooutput')
+      setMicDevices(inputs)
+      setSpeakerDevices(outputs)
+
+      if (!inputs.length) setAudioNote('Koi microphone nahi mila — connect karke "Refresh" dabao')
+      else if (inputs.every((d) => !d.label)) setAudioNote('Device ke naam dekhne ke liye "Refresh" dabao (mic permission)')
+      else if (!outputs.length) setAudioNote('Microphone mil gaya. Is browser mein speaker list nahi milti (Chrome/Edge try karo)')
+      else setAudioNote('')
+
+      /* selected device valid rehna chahiye (unplug ho jaye to default par aa jao) */
+      setPrefs((p) => {
+        const micId = inputs.some((d) => d.deviceId === p.micDeviceId) ? p.micDeviceId : (inputs[0]?.deviceId || '')
+        const spkId = outputs.some((d) => d.deviceId === p.speakerDeviceId) ? p.speakerDeviceId : (outputs[0]?.deviceId || '')
+        const micLabel = inputs.find((d) => d.deviceId === micId)?.label || ''
+        const spkLabel = outputs.find((d) => d.deviceId === spkId)?.label || ''
+        if (micId === p.micDeviceId && spkId === p.speakerDeviceId && micLabel === p.micDevice && spkLabel === p.speaker) return p
+        return { ...p, micDeviceId: micId, speakerDeviceId: spkId, micDevice: micLabel, speaker: spkLabel }
+      })
+    } catch {
+      setAudioNote('Device list nahi mil saki')
+    } finally {
+      setAudioLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadAudioDevices(false)
+    const md = navigator.mediaDevices
+    if (!md?.addEventListener) return undefined
+    const onChange = () => loadAudioDevices(false)   /* headphone/mic plug-in-out */
+    md.addEventListener('devicechange', onChange)
+    return () => md.removeEventListener('devicechange', onChange)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   useEffect(() => {
     if (!micTest) { setLevel(0); return }
     let stream, ctx, raf
-    navigator.mediaDevices.getUserMedia({ audio: true })
+    const constraints = prefs.micDeviceId
+      ? { audio: { deviceId: { exact: prefs.micDeviceId } } }
+      : { audio: true }
+    navigator.mediaDevices.getUserMedia(constraints)
       .then((s) => {
         stream = s
         ctx = new AudioContext()
@@ -488,24 +558,33 @@ export default function SettingsPage({ onBack, onLogout, onOpenPricing }) {
           raf = requestAnimationFrame(tick)
         }
         tick()
+        /* permission mil gaya → device ke naam bhi aa jayenge */
+        if (micDevices.length && micDevices.every((d) => !d.label)) loadAudioDevices(false)
       })
-      .catch(() => {})
+      .catch(() => setAudioNote('Is microphone se connect nahi ho saka — doosra device choose karo'))
     return () => {
       if (raf) cancelAnimationFrame(raf)
       if (stream) stream.getTracks().forEach((t) => t.stop())
       if (ctx) ctx.close()
     }
-  }, [micTest])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [micTest, prefs.micDeviceId])
 
-  const playTestSound = () => {
+  const playTestSound = async () => {
     try {
-      const ctx = new AudioContext()
+      const sinkId = prefs.speakerDeviceId
+      let ctx
+      try { ctx = new AudioContext(sinkId ? { sinkId } : undefined) } catch { ctx = new AudioContext() }
+      /* purane Chrome: sinkId setSinkId() se lagta hai */
+      if (sinkId && typeof ctx.setSinkId === 'function' && !ctx.sinkId) {
+        try { await ctx.setSinkId(sinkId) } catch { /* default output par chalega */ }
+      }
       const o = ctx.createOscillator()
       const g = ctx.createGain()
       o.connect(g); g.connect(ctx.destination)
       o.frequency.value = 660; g.gain.value = 0.15
       o.start(); o.stop(ctx.currentTime + 0.4)
-      setTimeout(() => ctx.close(), 600)
+      setTimeout(() => ctx.close(), 700)
     } catch { /* noop */ }
   }
 
@@ -756,21 +835,55 @@ export default function SettingsPage({ onBack, onLogout, onOpenPricing }) {
             <SectionHead icon={Mic} title="Audio & Hardware" desc="Mic, speaker aur noise settings — apna alag save."
               status={sectionStatus.audio} onSave={() => saveSection('audio', buildPayload.audio())} />
             <div className="st-card">
-              <Row title="Microphone input" desc="Choose from the system microphones">
-                <Sel value={prefs.micDevice} onChange={(v) => set('micDevice', v)} options={['Default — System Mic', 'USB Condenser Mic', 'Headset Mic', 'Webcam Mic']} />
+              <Row title="Microphone input" desc={audioLoading ? 'Devices scan ho rahe hain…' : `${micDevices.length} microphone mila`}>
+                <div className="st-inline">
+                  <select
+                    className="st-input"
+                    value={prefs.micDeviceId || ''}
+                    onChange={(e) => {
+                      const dev = micDevices.find((d) => d.deviceId === e.target.value)
+                      setPrefs((p) => ({ ...p, micDeviceId: e.target.value, micDevice: dev?.label || '' }))
+                    }}
+                  >
+                    {micDevices.length === 0 && <option value="">No microphone found</option>}
+                    {micDevices.map((d, i) => (
+                      <option key={d.deviceId || `mic-${i}`} value={d.deviceId}>
+                        {d.label || `Microphone ${i + 1}`}{d.deviceId === 'default' ? ' (system default)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <button className="st-btn small" onClick={() => loadAudioDevices(true)} title="Devices dobara scan karo (naam ke liye mic permission)">
+                    <RefreshCw size={13} /> Refresh
+                  </button>
+                </div>
               </Row>
+              <Row title="Speaker / output device" desc={audioLoading ? 'Devices scan ho rahe hain…' : speakerDevices.length ? `${speakerDevices.length} output device mila` : 'Headphones / speakers'}>
+                <div className="st-inline">
+                  <select
+                    className="st-input"
+                    value={prefs.speakerDeviceId || ''}
+                    onChange={(e) => {
+                      const dev = speakerDevices.find((d) => d.deviceId === e.target.value)
+                      setPrefs((p) => ({ ...p, speakerDeviceId: e.target.value, speaker: dev?.label || '' }))
+                    }}
+                  >
+                    {speakerDevices.length === 0 && <option value="">Default output</option>}
+                    {speakerDevices.map((d, i) => (
+                      <option key={d.deviceId || `spk-${i}`} value={d.deviceId}>
+                        {d.label || `Speakers ${i + 1}`}{d.deviceId === 'default' ? ' (system default)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <button className="st-btn small" onClick={playTestSound}><Volume2 size={13} /> Play Test Sound</button>
+                </div>
+              </Row>
+              {audioNote && <p className="st-hint" style={{ margin: 0 }}>{audioNote}</p>}
               <Row title="Live mic input level & test" desc="Speak and check whether the mic is working">
                 <div className="st-inline">
                   <div className="st-meter"><div className="st-meter-fill" style={{ width: `${level}%` }} /></div>
                   <button className={`st-btn small ${micTest ? 'ok' : ''}`} onClick={() => setMicTest(!micTest)}>
                     {micTest ? 'Stop Test' : 'Test Mic'}
                   </button>
-                </div>
-              </Row>
-              <Row title="Speaker / output device" desc="Headphones ya default speakers">
-                <div className="st-inline">
-                  <Sel value={prefs.speaker} onChange={(v) => set('speaker', v)} options={['Default Speakers', 'Headphones', 'HDMI / Monitor', 'Bluetooth Device']} />
-                  <button className="st-btn small" onClick={playTestSound}><Volume2 size={13} /> Play Test Sound</button>
                 </div>
               </Row>
               <Row title="AI noise suppression" desc="Suppress background noise like fans and traffic">
