@@ -293,7 +293,7 @@ function AuthPanel({ defaultTab = 'signin' }) {
 }
 
 // ─── FEATURES SECTION ────────────────────────────────────────────────────────
-const API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
+const API = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:5000' : '')
 
 function Features() {
   const [features, setFeatures] = useState([])

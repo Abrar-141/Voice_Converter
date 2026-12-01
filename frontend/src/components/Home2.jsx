@@ -14,7 +14,7 @@ const DEFAULT_SLIDES = [
   { src: logo, alt: 'Voice Converter — app' },
 ]
 
-const API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
+const API = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:5000' : '')
 
 /* "#rrggbb" → soft rgba() used for the badge background */
 const hexToSoft = (hex, alpha = 0.16) => {

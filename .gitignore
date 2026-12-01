@@ -16,6 +16,9 @@ build/
 *.log
 **/logs/
 
+# cloudflared binary downloaded by scripts/share.js
+scripts/bin/
+
 # OS
 .DS_Store
 Thumbs.db

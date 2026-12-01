@@ -1,8 +1,13 @@
-require('dotenv').config();
+/* .env hamesha backend folder se load ho — chahe server kisi bhi cwd se start ho
+   (Render/`node backend/server.js` dono cases mein sahi chalta hai).
+   Render par env vars platform se aate hain, dotenv unhe override nahi karta. */
+require('dotenv').config({ path: require('path').join(__dirname, '.env') });
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const cors = require('cors');
+const path = require('path');
+const fs = require('fs');
 const connectDB = require('./src/config/db');
 
 const app = express();
@@ -42,6 +47,19 @@ app.use('/api/auth', require('./src/routes/auth'))
 app.get('/health', (req, res) => {
   res.json({ status: 'OK', timestamp: new Date().toISOString() });
 });
+
+/* ── single-origin deploy ──────────────────────────────────────────────────
+   Agar frontend ka production build (frontend/dist) mojood hai to usko isi
+   server se serve karo. Isse ek hi URL par app + API + socket chalte hain
+   (CORS, alag domain, env vars ki zaroorat nahi).                                */
+const distDir = path.join(__dirname, '..', 'frontend', 'dist');
+if (fs.existsSync(path.join(distDir, 'index.html'))) {
+  app.use(express.static(distDir, { dotfiles: 'allow' }));
+  app.get(/^\/(?!api\/|socket\.io|health|assets\/).*/, (_req, res) => {
+    res.sendFile(path.join(distDir, 'index.html'));
+  });
+  console.log('Serving frontend build from', distDir);
+}
 
 io.on('connection', (socket) => {
   console.log('Socket connected:', socket.id);

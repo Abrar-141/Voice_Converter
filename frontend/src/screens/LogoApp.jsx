@@ -15,7 +15,8 @@ import LiveTranslatePage from '../components/LiveTranslatePage'
 import SettingsPage from '../components/SettingsPage'
 import PricingPage from '../components/PricingPage'
 
-const socket = io(import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000')
+/* socket: dev mein alag backend (5000), production mein same origin */
+const socket = io(import.meta.env.VITE_SOCKET_URL || (import.meta.env.DEV ? 'http://localhost:5000' : window.location.origin))
 
 /* every page after login shares the same navbar (AppNav) */
 const APP_PAGES = ['home2', 'meeting', 'call', 'chat', 'studio', 'live', 'pricing', 'settings']
