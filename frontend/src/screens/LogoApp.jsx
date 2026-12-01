@@ -93,6 +93,32 @@ export default function LogoApp() {
     return () => window.removeEventListener('vc:profile', onProfile)
   }, [])
 
+  /* app load par backend se fresh profile (avatar/naam) — localStorage purana ho to bhi
+     navbar mein tasveer aa jati hai, Settings kholne ki zaroorat nahi */
+  useEffect(() => {
+    const token = (() => { try { return localStorage.getItem('vc_token') || '' } catch { return '' } })()
+    if (!token || !user) return undefined
+    let cancelled = false
+    apiClient.get('/api/settings', { headers: { Authorization: `Bearer ${token}` } })
+      .then(({ data }) => {
+        const p = data?.profile
+        if (cancelled || !p) return
+        const next = {
+          ...(user || {}),
+          name: p.name || '',
+          username: p.username || '',
+          email: p.email || '',
+          phone: p.phone || '',
+          avatar: p.avatar || '',
+        }
+        try { localStorage.setItem('vc_user', JSON.stringify(next)) } catch { /* noop */ }
+        setUser(next)
+      })
+      .catch(() => { /* offline / expired token */ })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id])
+
   const openAuth = (tab) => { setPage(tab === 'login' ? 'login' : 'signup') }
   const goHome = () => setPage('home2')
   const logout = () => {
